@@ -1,9 +1,11 @@
+import { useState, useMemo } from "react";
 import { Link } from "wouter";
 import Layout from "@/components/layout";
 
 const CDN = "https://steamcommunity-a.akamaihd.net/economy/image";
+const CDN2 = "https://community.cloudflare.steamstatic.com/economy/image";
 
-const MOCK_ITEMS = [
+const ALL_ITEMS = [
   {
     id: 1,
     name: "AK-47 | Redline",
@@ -33,12 +35,12 @@ const MOCK_ITEMS = [
   },
   {
     id: 4,
-    name: "Karambit | Doppler",
+    name: "Glock-18 | Fade",
     sub: "Factory New",
-    price: 580.00,
-    type: "Knife",
+    price: 420.00,
+    type: "Pistol",
     tradeType: "bot",
-    image: `${CDN}/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpovbSsLQJfw6mIWjJF-9mkgL6KxqP2M6PFlT8DuMB1g_zMutyh31W1r0Q_N2mlJoOXdA5oN1mU_wSoxeu8pXkvsbOnCQ9unBuUg/256x256`,
+    image: `${CDN2}/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgposbaqKAxf0vL3dzxG6eO6nYeDg7miYr7VlWgHscN32LyT8dmm31XgrxdtZzvzJYDGIFM2Y16D-FfvlOu9m9bi66Oq9HyE/256x256`,
   },
   {
     id: 5,
@@ -58,13 +60,64 @@ const MOCK_ITEMS = [
     tradeType: "p2p",
     image: `${CDN}/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpoo6m1FBRp3_bGcjhQ09-jq5WYh8j_OrfdqWhe5sN4mOTE8bP5gVO8v109YDj0do7Dcw9taA6C81K_k-_n1pfp6MnOnSZhu3Qm4SrfzBbkg01McKUx0iC2I2fd/256x256`,
   },
+  {
+    id: 7,
+    name: "AK-47 | Vulcan",
+    sub: "Minimal Wear",
+    price: 62.00,
+    type: "Rifle",
+    tradeType: "bot",
+    image: `${CDN}/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpot7HxfDhjxszJemkV09-5lpKKqPrxN7LEno-AvsJ9g-3Io76iiAGy_xFqYGiic9KScAJvaFvT-gO2k-i7jJG-u8jNnWJa/256x256`,
+  },
+  {
+    id: 8,
+    name: "AWP | Asiimov",
+    sub: "Field-Tested",
+    price: 38.50,
+    type: "Sniper Rifle",
+    tradeType: "p2p",
+    image: `${CDN}/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpot621FAR17P7NdTRH-t26q4SZlvD7PYTZwj8JvJwnjanH9I2h3AW3-hVoYz7zLI7Acw85Z1nT-le9wLq70MKuvJiXnhS4_w8U/256x256`,
+  },
+  {
+    id: 9,
+    name: "P250 | Asiimov",
+    sub: "Field-Tested",
+    price: 14.20,
+    type: "Pistol",
+    tradeType: "bot",
+    image: `${CDN}/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpopujwezhjxszYI2gS092lnYmGmOHLPr7Vn35cpsB0j7qZoNn32QW2-xJoYGHzd9SWdwQ5ZgvYrFO9kOrn08XouJ_KyCR9-n51cFMXX4s/256x256`,
+  },
 ];
 
 const CS2_HEADER = "https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg";
 const CS2_CAPSULE = "https://cdn.cloudflare.steamstatic.com/steam/apps/730/capsule_616x353.jpg";
 const CS2_HERO = "https://cdn.cloudflare.steamstatic.com/steam/apps/730/library_hero.jpg";
 
+const SORT_OPTIONS = [
+  { value: "price_asc", label: "Цена ↑" },
+  { value: "price_desc", label: "Цена ↓" },
+  { value: "name_asc", label: "Название" },
+];
+
 export default function Home() {
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [tradeFilter, setTradeFilter] = useState("all");
+  const [sort, setSort] = useState("price_asc");
+
+  const allTypes = ["all", ...Array.from(new Set(ALL_ITEMS.map((i) => i.type)))];
+
+  const filtered = useMemo(() => {
+    let items = ALL_ITEMS;
+    if (search) items = items.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()) || i.sub.toLowerCase().includes(search.toLowerCase()));
+    if (typeFilter !== "all") items = items.filter((i) => i.type === typeFilter);
+    if (tradeFilter !== "all") items = items.filter((i) => i.tradeType === tradeFilter);
+    if (sort === "price_asc") items = [...items].sort((a, b) => a.price - b.price);
+    if (sort === "price_desc") items = [...items].sort((a, b) => b.price - a.price);
+    if (sort === "name_asc") items = [...items].sort((a, b) => a.name.localeCompare(b.name));
+    return items;
+  }, [search, typeFilter, tradeFilter, sort]);
+
   return (
     <Layout>
       <div className="space-y-8">
@@ -104,13 +157,8 @@ export default function Home() {
 
         {/* CS2 game banners row */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* CS2 main banner */}
           <div className="relative rounded-lg overflow-hidden border border-border aspect-video group cursor-pointer">
-            <img
-              src={CS2_CAPSULE}
-              alt="Counter-Strike 2"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-            />
+            <img src={CS2_CAPSULE} alt="Counter-Strike 2" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
             <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/20 to-transparent" />
             <div className="absolute bottom-3 left-3">
               <p className="text-xs font-mono text-primary uppercase tracking-wider">Featured Game</p>
@@ -118,7 +166,6 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Stat banner */}
           <div className="relative rounded-lg overflow-hidden border border-primary/20 bg-primary/5 aspect-video flex flex-col items-center justify-center gap-2 p-4">
             <div className="text-center space-y-1">
               <p className="text-4xl font-bold font-mono text-primary">$0</p>
@@ -142,13 +189,8 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Header banner */}
           <div className="relative rounded-lg overflow-hidden border border-border aspect-video group cursor-pointer">
-            <img
-              src={CS2_HEADER}
-              alt="CS2 Header"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-            />
+            <img src={CS2_HEADER} alt="CS2 Header" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
             <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/20 to-transparent" />
             <div className="absolute bottom-3 left-3">
               <p className="text-xs font-mono text-yellow-400 uppercase tracking-wider">5M+ Players</p>
@@ -165,29 +207,85 @@ export default function Home() {
             { label: "Bot Trades", value: "3,210" },
             { label: "P2P Trades", value: "1,842" },
           ].map(({ label, value }) => (
-            <div
-              key={label}
-              className="bg-card border border-border rounded-lg p-4"
-            >
-              <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
-                {label}
-              </p>
+            <div key={label} className="bg-card border border-border rounded-lg p-4">
+              <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">{label}</p>
               <p className="text-xl font-bold font-mono mt-1">{value}</p>
             </div>
           ))}
         </div>
 
+        {/* Search + filters */}
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Поиск скинов..."
+              className="flex-1 bg-card border border-border rounded px-3 py-2 text-sm font-mono focus:outline-none focus:border-primary"
+              data-testid="search-input"
+            />
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              className="bg-card border border-border rounded px-3 py-2 text-sm font-mono focus:outline-none focus:border-primary text-muted-foreground"
+            >
+              {SORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {/* Trade type filter */}
+            {(["all", "bot", "p2p"] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTradeFilter(t)}
+                className={`text-xs font-mono px-3 py-1.5 rounded border transition-colors ${
+                  tradeFilter === t
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-card text-muted-foreground border-border hover:border-primary/50"
+                }`}
+              >
+                {t === "all" ? "Все типы" : t.toUpperCase()}
+              </button>
+            ))}
+            <div className="w-px bg-border mx-1" />
+            {/* Weapon type filter */}
+            {allTypes.map((t) => (
+              <button
+                key={t}
+                onClick={() => setTypeFilter(t)}
+                className={`text-xs font-mono px-3 py-1.5 rounded border transition-colors ${
+                  typeFilter === t
+                    ? "bg-primary/20 text-primary border-primary/30"
+                    : "bg-card text-muted-foreground border-border hover:border-primary/50"
+                }`}
+              >
+                {t === "all" ? "Все оружия" : t}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Listings */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-bold tracking-tight">Featured Listings</h2>
+            <h2 className="font-bold tracking-tight">Listings</h2>
             <span className="text-xs font-mono text-muted-foreground">
-              {MOCK_ITEMS.length} items
+              {filtered.length} из {ALL_ITEMS.length}
             </span>
           </div>
 
+          {filtered.length === 0 && (
+            <div className="bg-card border border-border rounded-lg p-12 text-center">
+              <p className="text-muted-foreground font-mono text-sm">Ничего не найдено. Попробуй другой запрос.</p>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {MOCK_ITEMS.map((item) => (
+            {filtered.map((item) => (
               <div
                 key={item.id}
                 className="bg-card border border-border rounded-lg overflow-hidden group hover:border-primary/40 transition-colors cursor-pointer"
@@ -204,13 +302,11 @@ export default function Home() {
                   />
                   <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-card/60 pointer-events-none" />
                   <div className="absolute top-2 right-2">
-                    <span
-                      className={`text-xs font-mono px-2 py-1 rounded border ${
-                        item.tradeType === "bot"
-                          ? "text-primary bg-primary/10 border-primary/20"
-                          : "text-yellow-400 bg-yellow-400/10 border-yellow-400/20"
-                      }`}
-                    >
+                    <span className={`text-xs font-mono px-2 py-1 rounded border ${
+                      item.tradeType === "bot"
+                        ? "text-primary bg-primary/10 border-primary/20"
+                        : "text-yellow-400 bg-yellow-400/10 border-yellow-400/20"
+                    }`}>
                       {item.tradeType.toUpperCase()}
                     </span>
                   </div>
@@ -244,32 +340,16 @@ export default function Home() {
         {/* How it works */}
         <div className="bg-card border border-border rounded-lg overflow-hidden">
           <div className="relative h-24 overflow-hidden">
-            <img
-              src={CS2_HERO}
-              alt="CS2"
-              className="w-full h-full object-cover object-top opacity-20"
-            />
+            <img src={CS2_HERO} alt="CS2" className="w-full h-full object-cover object-top opacity-20" />
             <div className="absolute inset-0 flex items-center px-6">
-              <h2 className="font-bold tracking-tight text-lg">How N4R Works</h2>
+              <h2 className="font-bold tracking-tight text-lg">Как работает N4R</h2>
             </div>
           </div>
           <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 text-sm font-mono">
             {[
-              {
-                step: "01",
-                title: "Connect Steam",
-                desc: "Link your Steam account via OpenID. Your inventory is synced automatically.",
-              },
-              {
-                step: "02",
-                title: "Choose Bot or P2P",
-                desc: "Bot: instant execution, ~8% markup. P2P: up to 60 min wait, ~3% markup.",
-              },
-              {
-                step: "03",
-                title: "Guaranteed SLA",
-                desc: "Withdrawals have a 30-minute SLA. Breach it and we compensate automatically.",
-              },
+              { step: "01", title: "Подключи Steam", desc: "Свяжи аккаунт через OpenID. Инвентарь синхронизируется автоматически." },
+              { step: "02", title: "Bot или P2P", desc: "Bot: мгновенная сделка, ~8% наценки. P2P: до 60 мин ожидания, ~3% наценки." },
+              { step: "03", title: "SLA-гарантия", desc: "30-минутный дедлайн на вывод. При нарушении — автоматическая компенсация." },
             ].map(({ step, title, desc }) => (
               <div key={step} className="space-y-2">
                 <p className="text-primary font-bold text-2xl">{step}</p>

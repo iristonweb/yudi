@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useListWithdrawals } from "@workspace/api-client-react";
 import Layout from "@/components/layout";
 
@@ -12,27 +12,41 @@ const STATUS_COLORS: Record<string, string> = {
   compensated: "text-purple-400 bg-purple-400/10 border-purple-400/20",
 };
 
-function SlaTimer({ deadline }: { deadline: string }) {
-  const remaining = new Date(deadline).getTime() - Date.now();
+function SlaTimer({ deadline, status }: { deadline: string; status: string }) {
+  const [remaining, setRemaining] = useState(() => new Date(deadline).getTime() - Date.now());
+
+  useEffect(() => {
+    if (["completed", "failed", "sla_breached", "compensated"].includes(status)) return;
+    const id = setInterval(() => {
+      setRemaining(new Date(deadline).getTime() - Date.now());
+    }, 1000);
+    return () => clearInterval(id);
+  }, [deadline, status]);
+
   if (remaining <= 0) {
-    return <span className="text-red-500 text-xs font-mono">Expired</span>;
+    return <span className="text-red-500 text-xs font-mono font-bold">⚠ Истёк</span>;
   }
 
-  const minutes = Math.floor(remaining / 60000);
-  const seconds = Math.floor((remaining % 60000) / 1000);
+  const totalSec = Math.floor(remaining / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  const pct = Math.max(0, Math.min(100, (remaining / (30 * 60 * 1000)) * 100));
+  const color = pct > 50 ? "bg-emerald-500" : pct > 20 ? "bg-yellow-500" : "bg-red-500";
 
   return (
-    <span className="text-xs font-mono text-muted-foreground">
-      SLA: {minutes}m {seconds}s
-    </span>
+    <div className="flex items-center gap-2">
+      <div className="w-20 h-1 bg-border rounded-full overflow-hidden">
+        <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${pct}%` }} />
+      </div>
+      <span className="text-xs font-mono text-muted-foreground tabular-nums">
+        {mins}:{secs.toString().padStart(2, "0")} SLA
+      </span>
+    </div>
   );
 }
 
 export default function Withdrawals() {
-  const [statusFilter] = useState<string | undefined>(undefined);
-  const { data, isLoading } = useListWithdrawals(
-    statusFilter ? { status: statusFilter as "queued" | "processing" | "sent" | "completed" | "failed" | "sla_breached" | "compensated", limit: 20, offset: 0 } : { limit: 20, offset: 0 }
-  );
+  const { data, isLoading } = useListWithdrawals({ limit: 20, offset: 0 });
 
   return (
     <Layout>
@@ -41,7 +55,7 @@ export default function Withdrawals() {
           <div>
             <h1 className="text-xl font-bold tracking-tight">Withdrawals</h1>
             <p className="text-sm text-muted-foreground font-mono mt-1">
-              SLA-tracked withdrawal requests — 30 min window
+              SLA-tracked requests — 30 min guarantee
             </p>
           </div>
           {data && (
@@ -51,21 +65,30 @@ export default function Withdrawals() {
           )}
         </div>
 
+        {/* SLA explanation banner */}
+        <div className="bg-primary/5 border border-primary/20 rounded-lg p-4 flex items-start gap-4">
+          <div className="text-2xl">⏱</div>
+          <div className="space-y-1">
+            <p className="text-sm font-bold">30-минутный SLA</p>
+            <p className="text-xs font-mono text-muted-foreground">
+              Все выводы выполняются в течение 30 минут. При нарушении дедлайна — автоматическая компенсация без заявок.
+            </p>
+          </div>
+        </div>
+
         {isLoading && (
           <div className="space-y-2">
             {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-20 bg-card border border-border rounded animate-pulse"
-              />
+              <div key={i} className="h-20 bg-card border border-border rounded animate-pulse" />
             ))}
           </div>
         )}
 
         {data && data.withdrawals.length === 0 && (
           <div className="bg-card border border-border rounded-lg p-12 text-center">
+            <p className="text-3xl mb-3">📦</p>
             <p className="text-muted-foreground font-mono text-sm">
-              No withdrawal requests yet.
+              Запросов на вывод пока нет.
             </p>
           </div>
         )}
@@ -79,38 +102,31 @@ export default function Withdrawals() {
                 data-testid={`withdrawal-row-${w.id}`}
               >
                 <div className="flex items-center justify-between gap-4">
-                  <div className="space-y-1">
+                  <div className="space-y-2">
                     <div className="flex items-center gap-3">
-                      <p className="font-mono text-sm">Withdrawal #{w.id}</p>
+                      <p className="font-mono text-sm font-medium">Withdrawal #{w.id}</p>
                       {w.slaBreached && (
                         <span className="text-xs font-mono text-orange-500 bg-orange-500/10 border border-orange-500/20 px-2 py-0.5 rounded">
-                          SLA BREACHED
+                          SLA НАРУШЕН
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-3">
-                      <p className="text-xs text-muted-foreground font-mono">
-                        Item #{w.itemId}
-                      </p>
-                      <SlaTimer deadline={w.slaDeadlineAt} />
-                    </div>
+                    <p className="text-xs text-muted-foreground font-mono">Item #{w.itemId}</p>
+                    <SlaTimer deadline={w.slaDeadlineAt} status={w.status} />
                     {w.compensationAmount && (
                       <p className="text-xs font-mono text-purple-400">
-                        Compensation: ${w.compensationAmount.toFixed(2)}
+                        💜 Компенсация: ${w.compensationAmount.toFixed(2)}
                       </p>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span
-                      className={`text-xs font-mono px-2 py-1 rounded border ${
-                        STATUS_COLORS[w.status] ??
-                        "text-muted-foreground bg-muted/10 border-border"
-                      }`}
-                    >
-                      {w.status.replace("_", " ")}
-                    </span>
-                  </div>
+                  <span
+                    className={`text-xs font-mono px-2 py-1 rounded border shrink-0 ${
+                      STATUS_COLORS[w.status] ?? "text-muted-foreground bg-muted/10 border-border"
+                    }`}
+                  >
+                    {w.status.replace("_", " ")}
+                  </span>
                 </div>
               </div>
             ))}

@@ -1,21 +1,21 @@
-import { Card, CardContent } from "@/components/ui/card";
-import { AlertCircle } from "lucide-react";
+import { Link } from "wouter";
+import Layout from "@/components/layout";
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50">
-      <Card className="w-full max-w-md mx-4">
-        <CardContent className="pt-6">
-          <div className="flex mb-4 gap-2">
-            <AlertCircle className="h-8 w-8 text-red-500" />
-            <h1 className="text-2xl font-bold text-gray-900">404 Page Not Found</h1>
-          </div>
-
-          <p className="mt-4 text-sm text-gray-600">
-            Did you forget to add the page to the router?
-          </p>
-        </CardContent>
-      </Card>
-    </div>
+    <Layout>
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center gap-4">
+        <p className="text-8xl font-bold font-mono text-primary/20">404</p>
+        <h1 className="text-xl font-bold tracking-tight">Страница не найдена</h1>
+        <p className="text-sm font-mono text-muted-foreground max-w-sm">
+          Этот скин уже был продан или URL устарел.
+        </p>
+        <Link href="/">
+          <button className="mt-2 text-sm font-mono bg-primary text-primary-foreground px-4 py-2 rounded hover:opacity-90 transition-opacity">
+            На маркет
+          </button>
+        </Link>
+      </div>
+    </Layout>
   );
 }

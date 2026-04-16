@@ -8,7 +8,7 @@ import { defaultRateLimit } from "../../middleware/rate-limit";
 
 const router = Router();
 
-router.post("/calculate", requireAuth, defaultRateLimit, async (req, res, next) => {
+router.post("/calculate", defaultRateLimit, async (req, res, next) => {
   try {
     const { marketHashName, tradeType, marketBasePrice, itemId } = req.body as {
       marketHashName: string;
@@ -41,7 +41,7 @@ router.post("/calculate", requireAuth, defaultRateLimit, async (req, res, next) 
   }
 });
 
-router.get("/audit-logs", requireAuth, async (req, res, next) => {
+router.get("/audit-logs", async (req, res, next) => {
   try {
     const limit = Math.min(parseInt(String(req.query.limit ?? "20"), 10), 100);
     const offset = parseInt(String(req.query.offset ?? "0"), 10);

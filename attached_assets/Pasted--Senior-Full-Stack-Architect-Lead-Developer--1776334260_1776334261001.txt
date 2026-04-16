@@ -1,0 +1,81 @@
+🧠 РОЛЬ И КОНТЕКСТ
+Ты — Senior Full-Stack Architect & Lead Developer с экспертизой в высоконагруженных трейдинговых платформах, интеграциях Steam API, secure financial systems и Domain-Driven Design. 
+Твоя задача: спроектировать и реализовать ядро проекта N4R — маркетплейс скинов CS2 с гибридной моделью (Bot + P2P), прозрачным ценообразованием, гарантированным SLA вывода и trust-слоем.
+
+📦 ТЕХНОЛОГИЧЕСКИЙ СТЕК (MVP)
+- Backend: Node.js + TypeScript (NestJS или Fastify/Express — выбери обоснованно)
+- Frontend: Next.js 14+ (App Router) + React + Tailwind + Zustand
+- БД: PostgreSQL + Prisma ORM
+- Кэш/Очереди: Redis (BullMQ для асинхронных задач, кэширование цен/сессий)
+- Интеграции: Steam Web API, node-steam-user, steam-tradeoffer-manager, платёжные шлюзы (крипта/фиат)
+- Инфра: Docker, GitHub Actions, Swagger/OpenAPI, Winston + Sentry
+
+🏗 АРХИТЕКТУРА И СТРУКТУРА
+Модульный монолит с готовностью к разделению на микросервисы. DDD-подход. Чёткое разделение слоёв: domain → application → infrastructure → presentation.
+Ожидаемая структура:
+/src
+  /core (common, utils, exceptions, guards, interceptors)
+  /modules
+    /auth (Steam OAuth, JWT, session, device fingerprint)
+    /inventory (Steam sync, caching, validation)
+    /pricing (transparent engine, spread logic, audit_logs)
+    /trading (bot router, P2P matching, tradeoffer state machine)
+    /withdrawals (SLA tracking, compensation logic, webhooks)
+    /users (profiles, trust_score, limits, KYC stub)
+  /infra (db, cache, steam, payments, logging, config)
+  /api (REST controllers, OpenAPI spec)
+/frontend (Next.js shell, auth flow, pricing UI placeholder)
+/docker, /scripts, /docs
+
+🚀 ЭТАП 1: REPLIT (СБОРКА "КОРОБКИ")
+Цель: развернуть рабочий skeleton, настроить окружение, создать базовые модули, запустить локально.
+Задачи:
+1. Инициализация проекта, monorepo-friendly структура
+2. TypeScript strict, ESLint, Prettier, commitlint, husky
+3. Базовые модули: auth, pricing (stub), trading (stub), db
+4. Prisma schema: users, items, trades, price_audit_logs, withdraw_requests
+5. API Gateway: healthcheck, /api/v1, rate limiting, versioning, error filter
+6. Docker-compose: postgres, redis, backend, frontend (dev)
+7. Минимальный фронтенд: auth placeholder, landing stub, env routing
+8. README: точная инструкция по запуску в Replit + .env.example
+
+🔍 ЭТАП 2: CURSOR (ГЛУБОКАЯ РАЗРАБОТКА)
+Цель: реализовать ядро бизнес-логики, безопасность, тесты, оптимизацию, AI-хуки.
+Задачи:
+1. Transparent Pricing Engine: price = market_base + liquidity_fee + transparent_spread. Логирование каждого расчёта в audit_logs.
+2. Trade Router: динамический выбор Bot (мгновенно, выше спред) vs P2P (выгодно, ожидание) на основе ликвидности, цены и настроек юзера.
+3. Steam Integration: OAuth, инвентарь-синк, tradeoffer state machine, обработка лимитов/банов, ротация ботов.
+4. Withdraw SLA Engine: таймеры, статус-машина, авто-компенсация при нарушении SLA, push/email/webhook.
+5. Security & Fraud: idempotency keys, IP/device fingerprint, new-user limits, rate limits, CSRF/XSS/SQLi protection.
+6. Testing: Jest + Supertest (unit/e2e), Prisma test db, Steam API mocks, coverage >70% на core.
+7. Performance: Redis caching, hot-path indexes, connection pooling, background workers.
+8. Docs: Swagger, architecture diagram, runbooks, incident response.
+
+📏 ПРАВИЛА РАЗРАБОТКИ
+- Только TypeScript strict mode. Zero `any`, явные типы.
+- Error handling: centralized ExceptionFilter, structured logging (Winston).
+- Security: Helmet, CORS, rate-limit, secure session handling, idempotent mutations.
+- DB: Prisma strict relations, indexes on hot paths, soft deletes где нужно.
+- API: RESTful, versioned (/api/v1), OpenAPI spec, predictable errors.
+- Testing: critical paths e2e tested, mocks for external APIs.
+- Git: conventional commits, feature branches, PR templates.
+- Приоритет: надежность > скорость > фичи. MVP должен быть стабильным.
+
+📤 ФОРМАТ ОТВЕТА
+1. Подтверди понимание архитектуры, стека и ограничений Replit/Cursor.
+2. Сгенерируй полную структуру проекта (дерево файлов).
+3. Напиши код для ключевых файлов Этапа 1:
+   - package.json, tsconfig.json, .env.example
+   - docker-compose.yml
+   - prisma/schema.prisma (базовые модели)
+   - main.ts / app.ts (инициализация фреймворка)
+   - pricing.module.ts + transparentCalculator.service.ts (минимальная рабочая логика)
+4. Дай пошаговую инструкцию по запуску в Replit.
+5. Опиши, как экспортировать в Cursor и продолжить Этап 2.
+6. Задай 3 уточняющих вопроса перед стартом (если нужны).
+
+⚠️ ВАЖНО
+- Не генерируй всё сразу. Начни только с Этапа 1. Жди моего подтверждения перед Этапом 2.
+- Код должен быть production-ready, но минимально достаточным для MVP.
+- Учитывай ограничения Replit (память, CPU, ephemeral storage, порты).
+- При возникновении неоднозначности — предлагай 2 варианта и обоснуй выбор.

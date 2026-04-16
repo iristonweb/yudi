@@ -1,0 +1,182 @@
+import { useParams } from "wouter";
+import { useGetTradeById } from "@workspace/api-client-react";
+import Layout from "@/components/layout";
+import { Link } from "wouter";
+
+const STATUS_STEPS = [
+  "pending",
+  "offer_sent",
+  "accepted",
+  "completed",
+];
+
+export default function TradeDetail() {
+  const params = useParams<{ tradeId: string }>();
+  const tradeId = parseInt(params.tradeId ?? "0", 10);
+  const { data: trade, isLoading, error } = useGetTradeById(tradeId);
+
+  if (isLoading) {
+    return (
+      <Layout>
+        <div className="max-w-2xl mx-auto space-y-4">
+          <div className="h-8 w-48 bg-card border border-border rounded animate-pulse" />
+          <div className="h-64 bg-card border border-border rounded animate-pulse" />
+        </div>
+      </Layout>
+    );
+  }
+
+  if (error || !trade) {
+    return (
+      <Layout>
+        <div className="max-w-2xl mx-auto text-center py-16">
+          <p className="text-muted-foreground font-mono">Trade not found.</p>
+          <Link href="/trades">
+            <button className="mt-4 text-sm font-mono text-primary hover:underline">
+              Back to trades
+            </button>
+          </Link>
+        </div>
+      </Layout>
+    );
+  }
+
+  const currentStep = STATUS_STEPS.indexOf(trade.status);
+
+  return (
+    <Layout>
+      <div className="max-w-2xl mx-auto space-y-6">
+        <div className="flex items-center gap-3">
+          <Link href="/trades">
+            <button className="text-xs font-mono text-muted-foreground hover:text-foreground transition-colors">
+              Trades
+            </button>
+          </Link>
+          <span className="text-muted-foreground">/</span>
+          <span className="text-xs font-mono">#{trade.id}</span>
+        </div>
+
+        <div className="bg-card border border-border rounded-lg p-6 space-y-6">
+          <div className="flex items-start justify-between">
+            <div>
+              <h1 className="text-xl font-bold">Trade #{trade.id}</h1>
+              <p className="text-sm text-muted-foreground font-mono mt-1">
+                Item #{trade.itemId}
+              </p>
+            </div>
+            <span
+              className={`text-xs font-mono px-2 py-1 rounded border ${
+                trade.tradeType === "bot"
+                  ? "text-primary bg-primary/10 border-primary/20"
+                  : "text-accent-foreground bg-accent/10 border-accent/20"
+              }`}
+            >
+              {trade.tradeType.toUpperCase()}
+            </span>
+          </div>
+
+          {/* Status timeline */}
+          <div className="space-y-2">
+            <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
+              Status
+            </h2>
+            <div className="flex items-center gap-2">
+              {STATUS_STEPS.map((step, i) => (
+                <div key={step} className="flex items-center gap-2">
+                  <div
+                    className={`w-2 h-2 rounded-full ${
+                      i <= currentStep ? "bg-primary" : "bg-border"
+                    }`}
+                  />
+                  <span
+                    className={`text-xs font-mono ${
+                      i === currentStep
+                        ? "text-primary"
+                        : i < currentStep
+                        ? "text-muted-foreground"
+                        : "text-border"
+                    }`}
+                  >
+                    {step.replace("_", " ")}
+                  </span>
+                  {i < STATUS_STEPS.length - 1 && (
+                    <div
+                      className={`h-px w-6 ${
+                        i < currentStep ? "bg-primary" : "bg-border"
+                      }`}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Price breakdown */}
+          <div className="space-y-2">
+            <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
+              Price Breakdown
+            </h2>
+            <div className="bg-background/50 rounded border border-border p-4 space-y-2 font-mono text-sm">
+              <div className="flex justify-between text-muted-foreground">
+                <span>Base price</span>
+                <span>${trade.basePrice.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Liquidity fee</span>
+                <span>+${trade.liquidityFee.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Spread</span>
+                <span>+${trade.spread.toFixed(2)}</span>
+              </div>
+              <div className="border-t border-border pt-2 flex justify-between font-bold text-foreground">
+                <span>Total</span>
+                <span className="text-primary">${trade.totalPrice.toFixed(2)}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Details */}
+          <div className="grid grid-cols-2 gap-4 text-sm font-mono">
+            <div>
+              <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
+                Buyer ID
+              </p>
+              <p>#{trade.buyerId}</p>
+            </div>
+            {trade.sellerId && (
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
+                  Seller ID
+                </p>
+                <p>#{trade.sellerId}</p>
+              </div>
+            )}
+            <div>
+              <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
+                Created
+              </p>
+              <p>{new Date(trade.createdAt).toLocaleString()}</p>
+            </div>
+            {trade.expiresAt && (
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
+                  Expires
+                </p>
+                <p>{new Date(trade.expiresAt).toLocaleString()}</p>
+              </div>
+            )}
+            {trade.steamTradeOfferId && (
+              <div className="col-span-2">
+                <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
+                  Steam Trade Offer
+                </p>
+                <p className="break-all text-xs">{trade.steamTradeOfferId}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </Layout>
+  );
+}

@@ -1,0 +1,101 @@
+import { db } from "@workspace/db";
+import { tradesTable, itemsTable } from "@workspace/db/schema";
+import { eq } from "drizzle-orm";
+import { pricingService } from "../pricing/transparent-calculator.service";
+import { ConflictError, NotFoundError, AppError } from "../../core/errors";
+import { logger } from "../../lib/logger";
+
+export interface CreateTradeInput {
+  buyerId: number;
+  itemId: number;
+  tradeType: "bot" | "p2p";
+  idempotencyKey: string;
+}
+
+const SLA_MINUTES = {
+  bot: 15,
+  p2p: 60,
+} as const;
+
+export class TradeRouterService {
+  async createTrade(input: CreateTradeInput) {
+    const existing = await db.query.tradesTable.findFirst({
+      where: eq(tradesTable.idempotencyKey, input.idempotencyKey),
+    });
+
+    if (existing) {
+      if (existing.buyerId !== input.buyerId) {
+        throw new ConflictError("Idempotency key already used by another user");
+      }
+      return existing;
+    }
+
+    const item = await db.query.itemsTable.findFirst({
+      where: eq(itemsTable.id, input.itemId),
+    });
+
+    if (!item) {
+      throw new NotFoundError("Item", input.itemId);
+    }
+
+    if (item.status !== "available") {
+      throw new AppError(
+        "ITEM_UNAVAILABLE",
+        `Item is currently ${item.status}`,
+        409,
+      );
+    }
+
+    const basePrice = item.marketBasePrice
+      ? parseFloat(item.marketBasePrice)
+      : 1.0;
+
+    const pricing = await pricingService.calculate({
+      marketHashName: item.marketHashName,
+      tradeType: input.tradeType,
+      marketBasePrice: basePrice,
+      itemId: item.id,
+    });
+
+    const expiresAt = new Date(
+      Date.now() + SLA_MINUTES[input.tradeType] * 60_000,
+    );
+
+    const [trade] = await db.transaction(async (tx) => {
+      await tx
+        .update(itemsTable)
+        .set({ status: "reserved", updatedAt: new Date() })
+        .where(eq(itemsTable.id, input.itemId));
+
+      return tx
+        .insert(tradesTable)
+        .values({
+          buyerId: input.buyerId,
+          itemId: input.itemId,
+          tradeType: input.tradeType,
+          status: "pending",
+          basePrice: pricing.marketBasePrice.toFixed(2),
+          liquidityFee: pricing.liquidityFee.toFixed(2),
+          spread: pricing.spread.toFixed(2),
+          totalPrice: pricing.finalPrice.toFixed(2),
+          idempotencyKey: input.idempotencyKey,
+          expiresAt,
+        })
+        .returning();
+    });
+
+    logger.info(
+      {
+        tradeId: trade?.id,
+        tradeType: input.tradeType,
+        itemId: input.itemId,
+        buyerId: input.buyerId,
+      },
+      "Trade created",
+    );
+
+    return trade;
+  }
+}
+
+export const tradeRouterService = new TradeRouterService();

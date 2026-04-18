@@ -1,3 +1,4 @@
+import type { Request } from "express";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
@@ -11,6 +12,8 @@ export interface SteamOpenIdParams {
 }
 
 const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
+
+const STEAM_IS_VALID_REGEX = /is_valid\s*:\s*true/i;
 
 export class SteamAuthService {
   getAuthUrl(returnUrl: string): string {
@@ -33,6 +36,40 @@ export class SteamAuthService {
       claimedId,
     );
     return match?.[1] ?? null;
+  }
+
+  /**
+   * OpenID 2.0: POST all openid.* params back to Steam with mode check_authentication.
+   * Required so the callback cannot be forged.
+   */
+  async verifyOpenIdAssertion(req: Request): Promise<boolean> {
+    const body = new URLSearchParams();
+    for (const [key, value] of Object.entries(req.query)) {
+      if (!key.startsWith("openid.")) continue;
+      const v = Array.isArray(value) ? value[0] : value;
+      if (v === undefined) continue;
+      body.append(key, String(v));
+    }
+    body.set("openid.mode", "check_authentication");
+
+    const res = await fetch(STEAM_OPENID_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+      signal: AbortSignal.timeout(15_000),
+    });
+    const text = await res.text();
+    const ok = STEAM_IS_VALID_REGEX.test(text);
+    if (!ok) {
+      logger.warn(
+        {
+          httpStatus: res.status,
+          bodyPreview: text.slice(0, 500),
+        },
+        "Steam OpenID check_authentication response not valid",
+      );
+    }
+    return ok;
   }
 
   async findOrCreateUser(steamId: string, profile?: SteamProfile) {

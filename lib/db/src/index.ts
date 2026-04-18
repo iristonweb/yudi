@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
+import type { PoolConfig } from "pg";
 import * as schema from "./schema/index.js";
 
 const { Pool } = pg;
@@ -10,6 +11,37 @@ type Db = NodePgDatabase<typeof schema>;
 let poolInstance: pg.Pool | undefined;
 let dbInstance: Db | undefined;
 
+/** TLS for hosted Postgres (Neon, Supabase, etc.) on serverless — pg does not always infer from URL alone. */
+function poolConfigFromConnectionString(url: string): PoolConfig {
+  const config: PoolConfig = { connectionString: url };
+  if (process.env["DATABASE_SSL_REJECT_UNAUTHORIZED"] === "false") {
+    config.ssl = { rejectUnauthorized: false };
+    return config;
+  }
+  try {
+    const u = new URL(url);
+    const mode = u.searchParams.get("sslmode");
+    if (
+      mode === "require" ||
+      mode === "verify-full" ||
+      mode === "verify-ca"
+    ) {
+      config.ssl = { rejectUnauthorized: true };
+      return config;
+    }
+    if (
+      /\.neon\.tech$/i.test(u.hostname) ||
+      /supabase\.co$/i.test(u.hostname) ||
+      /\.pooler\.supabase\.com$/i.test(u.hostname)
+    ) {
+      config.ssl = { rejectUnauthorized: true };
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return config;
+}
+
 function ensurePool(): pg.Pool {
   if (!poolInstance) {
     const url = process.env["DATABASE_URL"];
@@ -18,7 +50,7 @@ function ensurePool(): pg.Pool {
         "DATABASE_URL must be set. Did you forget to provision a database?",
       );
     }
-    poolInstance = new Pool({ connectionString: url });
+    poolInstance = new Pool(poolConfigFromConnectionString(url));
   }
   return poolInstance;
 }

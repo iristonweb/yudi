@@ -1,11 +1,18 @@
-import { Router } from "express";
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type Response,
+} from "express";
 import { steamAuthService } from "../../modules/auth/steam-auth.service.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { strictRateLimit } from "../../middleware/rate-limit.js";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
-import { NotFoundError } from "../../core/errors.js";
+import { AppError, NotFoundError } from "../../core/errors.js";
+import { getPublicRequestOrigin } from "../../core/request-origin.js";
+import { logger } from "../../lib/logger.js";
 
 const router = Router();
 
@@ -13,47 +20,127 @@ function getFrontendBaseUrl(): string {
   return (process.env.FRONTEND_URL ?? "http://localhost:5174").replace(/\/$/, "");
 }
 
-router.get("/steam/url", strictRateLimit, (req, res) => {
-  const protocol = req.headers["x-forwarded-proto"] ?? req.protocol;
-  const host = req.headers.host ?? "localhost";
-  const returnUrl = `${protocol}://${host}/api/v1/auth/steam/callback`;
-  const url = steamAuthService.getAuthUrl(returnUrl);
-  res.json({ url });
-});
+/** Express may surface duplicate query keys as string[]. */
+function firstQueryString(query: Request["query"], key: string): string | undefined {
+  const raw = query[key];
+  if (raw === undefined) return undefined;
+  if (Array.isArray(raw)) {
+    const first = raw[0];
+    return first === undefined || first === null ? undefined : String(first);
+  }
+  if (typeof raw === "object" && raw !== null) return undefined;
+  return String(raw);
+}
 
-router.get("/steam/callback", strictRateLimit, async (req, res, next) => {
+function safeSteamAuthRedirectError(
+  res: Response,
+  next: NextFunction,
+  code: string,
+  cause?: unknown,
+): void {
+  if (res.headersSent) {
+    if (cause !== undefined) {
+      next(cause instanceof Error ? cause : new Error(String(cause)));
+    }
+    return;
+  }
   try {
-    const claimedId = req.query["openid.claimed_id"];
-    const mode = req.query["openid.mode"];
+    res.redirect(
+      302,
+      `${getFrontendBaseUrl()}/auth?error=${encodeURIComponent(code)}`,
+    );
+  } catch (redirErr) {
+    next(redirErr instanceof Error ? redirErr : new Error(String(redirErr)));
+  }
+}
 
-    if (mode !== "id_res" || typeof claimedId !== "string") {
-      res.redirect(
-        302,
-        `${getFrontendBaseUrl()}/auth?error=${encodeURIComponent("AUTH_FAILED")}`,
-      );
-      return;
-    }
-
-    const steamId = steamAuthService.extractSteamId(claimedId);
-
-    if (!steamId) {
-      res.redirect(
-        302,
-        `${getFrontendBaseUrl()}/auth?error=${encodeURIComponent("AUTH_FAILED")}`,
-      );
-      return;
-    }
-
-    const user = await steamAuthService.findOrCreateUser(steamId);
-    const token = steamAuthService.issueToken(user!);
-
+function safeSteamAuthRedirectSuccess(
+  res: Response,
+  next: NextFunction,
+  token: string,
+): void {
+  if (res.headersSent) {
+    next(new Error("Headers already sent before Steam success redirect"));
+    return;
+  }
+  try {
     res.redirect(
       302,
       `${getFrontendBaseUrl()}/auth?token=${encodeURIComponent(token)}`,
     );
-  } catch (err) {
-    next(err);
+  } catch (redirErr) {
+    next(redirErr instanceof Error ? redirErr : new Error(String(redirErr)));
   }
+}
+
+router.get("/steam/url", strictRateLimit, (req, res, next) => {
+  const { protocol, host } = getPublicRequestOrigin(req);
+  const returnUrl = `${protocol}://${host}/api/v1/auth/steam/callback`;
+  try {
+    const url = steamAuthService.getAuthUrl(returnUrl);
+    res.json({ url });
+  } catch (err) {
+    logger.warn({ err, protocol, host }, "Steam auth URL build failed");
+    next(
+      new AppError(
+        "INVALID_RETURN_URL",
+        "Could not build Steam OAuth return URL",
+        400,
+      ),
+    );
+  }
+});
+
+router.get("/steam/callback", strictRateLimit, (req, res, next) => {
+  void (async () => {
+    try {
+      const mode = firstQueryString(req.query, "openid.mode");
+
+      if (mode !== "id_res") {
+        safeSteamAuthRedirectError(res, next, "AUTH_FAILED");
+        return;
+      }
+
+      const verified = await steamAuthService.verifyOpenIdAssertion(req);
+      if (!verified) {
+        safeSteamAuthRedirectError(res, next, "AUTH_FAILED");
+        return;
+      }
+
+      const claimedId = firstQueryString(req.query, "openid.claimed_id");
+      if (!claimedId) {
+        safeSteamAuthRedirectError(res, next, "AUTH_FAILED");
+        return;
+      }
+
+      const steamId = steamAuthService.extractSteamId(claimedId);
+
+      if (!steamId) {
+        safeSteamAuthRedirectError(res, next, "AUTH_FAILED");
+        return;
+      }
+
+      if (!process.env.DATABASE_URL?.trim()) {
+        logger.error("Steam callback: DATABASE_URL is not set");
+        safeSteamAuthRedirectError(res, next, "DB_NOT_CONFIGURED");
+        return;
+      }
+
+      const user = await steamAuthService.findOrCreateUser(steamId);
+      if (!user) {
+        logger.error({ steamId }, "findOrCreateUser returned no user");
+        safeSteamAuthRedirectError(res, next, "AUTH_FAILED");
+        return;
+      }
+
+      const token = steamAuthService.issueToken(user);
+
+      safeSteamAuthRedirectSuccess(res, next, token);
+    } catch (err) {
+      logger.error({ err }, "Steam callback failed");
+      safeSteamAuthRedirectError(res, next, "CALLBACK_FAILED", err);
+    }
+  })().catch(next);
 });
 
 router.get("/me", requireAuth, async (req, res, next) => {

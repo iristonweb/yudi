@@ -20,7 +20,15 @@ export default function Auth() {
 
     const authError = params.get("error");
     if (authError) {
-      setError("Steam authentication failed. Please try again.");
+      const messages: Record<string, string> = {
+        DB_NOT_CONFIGURED:
+          "Sign-in service is not fully configured. Please try again later.",
+        CALLBACK_FAILED: "Login could not be completed. Please try again.",
+        AUTH_FAILED: "Steam authentication failed. Please try again.",
+      };
+      setError(
+        messages[authError] ?? "Steam authentication failed. Please try again.",
+      );
     }
   }, [setLocation]);
 

@@ -3,6 +3,14 @@ import healthRouter from "./health";
 
 const router: IRouter = Router();
 
+router.get("/", (_req, res) => {
+  res.json({
+    service: "api",
+    health: "/healthz",
+    api: "/v1",
+  });
+});
+
 router.use(healthRouter);
 
 /** Lazy-load v1 so @workspace/db is not imported until a /v1 route is hit (e.g. health works without DATABASE_URL). */

@@ -5,6 +5,7 @@ import { pinoHttp } from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { errorHandler } from "./core/error-handler";
+import { stripApiPrefixForVercel } from "./vercel-path";
 
 const app: Express = express();
 
@@ -38,7 +39,12 @@ app.use(
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
-app.use("/api", router);
+if (process.env["VERCEL"]) {
+  app.use(stripApiPrefixForVercel);
+  app.use(router);
+} else {
+  app.use("/api", router);
+}
 
 app.use(errorHandler);
 

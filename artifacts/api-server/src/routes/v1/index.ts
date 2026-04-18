@@ -1,19 +1,42 @@
-import { Router } from "express";
-import authRouter from "./auth";
-import usersRouter from "./users";
-import inventoryRouter from "./inventory";
-import pricingRouter from "./pricing";
-import tradingRouter from "./trading";
-import withdrawalsRouter from "./withdrawals";
-import itemsRouter from "./items";
+import { Router, type IRouter } from "express";
 
 const v1 = Router();
-v1.use("/auth", authRouter);
-v1.use("/users", usersRouter);
-v1.use("/items", itemsRouter);
-v1.use("/inventory", inventoryRouter);
-v1.use("/pricing", pricingRouter);
-v1.use("/trading/trades", tradingRouter);
-v1.use("/withdrawals", withdrawalsRouter);
+
+function lazyMount(
+  mountPath: string,
+  loader: () => Promise<{ default: IRouter }>,
+): void {
+  let loaded: IRouter | undefined;
+  let load: Promise<void> | undefined;
+
+  v1.use(mountPath, (req, res, next) => {
+    if (loaded) {
+      loaded(req, res, next);
+      return;
+    }
+
+    load ??= loader().then((mod) => {
+      loaded = mod.default;
+    });
+
+    void load
+      .then(() => {
+        if (!loaded) {
+          next(new Error("v1 sub-router failed to load"));
+          return;
+        }
+        loaded(req, res, next);
+      })
+      .catch(next);
+  });
+}
+
+lazyMount("/auth", () => import("./auth.js"));
+lazyMount("/users", () => import("./users.js"));
+lazyMount("/items", () => import("./items.js"));
+lazyMount("/inventory", () => import("./inventory.js"));
+lazyMount("/pricing", () => import("./pricing.js"));
+lazyMount("/trading/trades", () => import("./trading.js"));
+lazyMount("/withdrawals", () => import("./withdrawals.js"));
 
 export default v1;

@@ -18,14 +18,14 @@ if (!process.env["VERCEL"]) {
     throw new Error(`Invalid PORT value: "${rawPort}"`);
   }
 
-  app.listen(port, (err) => {
-    if (err) {
+  app
+    .listen(port, () => {
+      logger.info({ port }, "Server listening");
+    })
+    .on("error", (err: Error) => {
       logger.error({ err }, "Error listening on port");
       process.exit(1);
-    }
-
-    logger.info({ port }, "Server listening");
-  });
+    });
 }
 
 export default app;

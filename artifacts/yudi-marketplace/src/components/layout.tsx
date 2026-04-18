@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Menu } from "lucide-react";
-import { useGetMe } from "@workspace/api-client-react";
-import { clearToken } from "@/lib/auth";
+import { getGetMeQueryKey, useGetMe } from "@workspace/api-client-react";
+import { clearToken, hasStoredAuthToken } from "@/lib/auth";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 
@@ -12,7 +12,13 @@ interface LayoutProps {
 
 export default function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
-  const { data: user } = useGetMe();
+  const { data: user } = useGetMe({
+    query: {
+      queryKey: getGetMeQueryKey(),
+      enabled: hasStoredAuthToken(),
+      retry: false,
+    },
+  });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const navLinks = [

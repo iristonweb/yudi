@@ -2,10 +2,12 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   ApiError,
+  getGetMeQueryKey,
   useCreateTrade,
   useGetMe,
   type MarketplaceItem,
 } from "@workspace/api-client-react";
+import { hasStoredAuthToken } from "@/lib/auth";
 import {
   Dialog,
   DialogContent,
@@ -33,7 +35,13 @@ export default function BuyTradeDialog({
   onOpenChange,
 }: BuyTradeDialogProps) {
   const [, setLocation] = useLocation();
-  const { data: user } = useGetMe();
+  const { data: user } = useGetMe({
+    query: {
+      queryKey: getGetMeQueryKey(),
+      enabled: hasStoredAuthToken(),
+      retry: false,
+    },
+  });
   const createTrade = useCreateTrade();
   const [tradeType, setTradeType] = useState<TradeType>("bot");
   const [error, setError] = useState<string | null>(null);

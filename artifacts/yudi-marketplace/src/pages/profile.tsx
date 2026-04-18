@@ -1,5 +1,10 @@
-import { useGetMe, useUpdateUser } from "@workspace/api-client-react";
+import {
+  getGetMeQueryKey,
+  useGetMe,
+  useUpdateUser,
+} from "@workspace/api-client-react";
 import Layout from "@/components/layout";
+import { hasStoredAuthToken } from "@/lib/auth";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
 
@@ -11,7 +16,13 @@ const KYC_COLORS: Record<string, string> = {
 };
 
 export default function Profile() {
-  const { data: user, isLoading, refetch } = useGetMe();
+  const { data: user, isLoading, refetch } = useGetMe({
+    query: {
+      queryKey: getGetMeQueryKey(),
+      enabled: hasStoredAuthToken(),
+      retry: false,
+    },
+  });
   const updateMutation = useUpdateUser();
   const [tradeUrl, setTradeUrl] = useState("");
   const [email, setEmail] = useState("");

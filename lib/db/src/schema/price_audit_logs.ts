@@ -9,7 +9,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
-import { itemsTable } from "./items";
+import { itemsTable } from "./items.js";
 
 export const priceAuditLogsTable = pgTable("price_audit_logs", {
   id: serial("id").primaryKey(),

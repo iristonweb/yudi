@@ -9,8 +9,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
-import { usersTable } from "./users";
-import { itemsTable } from "./items";
+import { usersTable } from "./users.js";
+import { itemsTable } from "./items.js";
 
 export const tradeTypeEnum = pgEnum("trade_type", ["bot", "p2p"]);
 

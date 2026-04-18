@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import * as schema from "./schema";
+import * as schema from "./schema/index.js";
 
 const { Pool } = pg;
 
@@ -48,4 +48,4 @@ export const db = new Proxy({} as Db, {
   },
 });
 
-export * from "./schema";
+export * from "./schema/index.js";

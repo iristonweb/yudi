@@ -65,7 +65,7 @@ export default function Layout({ children }: LayoutProps) {
               </Sheet>
               <Link href="/">
                 <span className="font-bold text-lg tracking-tighter font-sans text-foreground">
-                  N4R
+                  YUDI
                   <span className="text-primary">.</span>
                 </span>
               </Link>
@@ -131,7 +131,7 @@ export default function Layout({ children }: LayoutProps) {
 
       <footer className="border-t border-border py-4 text-center">
         <p className="text-xs font-mono text-muted-foreground">
-          N4R Marketplace — Transparent CS2 Skin Trading
+          YUDI Marketplace — Transparent CS2 Skin Trading
         </p>
       </footer>
     </div>

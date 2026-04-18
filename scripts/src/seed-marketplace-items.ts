@@ -109,7 +109,7 @@ async function main() {
       .insert(usersTable)
       .values({
         steamId: DEMO_STEAM_ID,
-        displayName: "N4R_DemoSeller",
+        displayName: "YUDI_DemoSeller",
       })
       .returning();
     seller = u!;

@@ -3,16 +3,16 @@ import { setAuthTokenGetter } from "@workspace/api-client-react";
 
 export function initAuth() {
   setAuthTokenGetter(() => {
-    return localStorage.getItem("n4r_token");
+    return localStorage.getItem("yudi_token");
   });
 }
 
 export function setToken(token: string) {
-  localStorage.setItem("n4r_token", token);
+  localStorage.setItem("yudi_token", token);
 }
 
 export function clearToken() {
-  localStorage.removeItem("n4r_token");
+  localStorage.removeItem("yudi_token");
 }
 
 export function useAuthInit() {

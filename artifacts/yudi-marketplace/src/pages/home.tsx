@@ -387,7 +387,7 @@ export default function Home() {
               className="w-full h-full object-cover object-top opacity-20"
             />
             <div className="absolute inset-0 flex items-center px-6">
-              <h2 className="font-bold tracking-tight text-lg">Как работает N4R</h2>
+              <h2 className="font-bold tracking-tight text-lg">Как работает YUDI</h2>
             </div>
           </div>
           <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 text-sm font-mono">

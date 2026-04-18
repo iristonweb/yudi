@@ -376,7 +376,7 @@ importers:
         specifier: 'catalog:'
         version: 3.25.76
 
-  artifacts/n4r-marketplace:
+  artifacts/yudi-marketplace:
     devDependencies:
       '@hookform/resolvers':
         specifier: ^3.10.0

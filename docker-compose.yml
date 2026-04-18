@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: yudi-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: yudi
+      POSTGRES_PASSWORD: yudi_dev
+      POSTGRES_DB: yudi
+    volumes:
+      - yudi_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yudi -d yudi"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  yudi_pgdata:

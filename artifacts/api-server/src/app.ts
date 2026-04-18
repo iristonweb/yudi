@@ -8,25 +8,28 @@ import { errorHandler } from "./core/error-handler";
 
 const app: Express = express();
 
-app.use(
-  pinoHttp({
-    logger,
-    serializers: {
-      req(req: IncomingMessage) {
-        return {
-          id: req.id,
-          method: req.method,
-          url: req.url?.split("?")[0],
-        };
+// pino-http can break some serverless runtimes (worker threads); skip on Vercel.
+if (!process.env["VERCEL"]) {
+  app.use(
+    pinoHttp({
+      logger,
+      serializers: {
+        req(req: IncomingMessage) {
+          return {
+            id: req.id,
+            method: req.method,
+            url: req.url?.split("?")[0],
+          };
+        },
+        res(res: ServerResponse) {
+          return {
+            statusCode: res.statusCode,
+          };
+        },
       },
-      res(res: ServerResponse) {
-        return {
-          statusCode: res.statusCode,
-        };
-      },
-    },
-  }),
-);
+    }),
+  );
+}
 
 app.use(
   cors({

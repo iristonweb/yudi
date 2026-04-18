@@ -38,6 +38,14 @@ app.use(
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
+app.get("/", (_req, res) => {
+  res.json({
+    service: "yudi-api",
+    health: "/api/healthz",
+    api: "/api/v1",
+  });
+});
+
 app.use("/api", router);
 
 app.use(errorHandler);

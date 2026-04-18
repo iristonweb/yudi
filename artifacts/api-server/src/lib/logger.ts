@@ -1,5 +1,5 @@
 import pino, { type Logger } from "pino";
-import { isVercelRuntime } from "../runtime";
+import { isVercelRuntime } from "../runtime.js";
 
 const isProduction = process.env.NODE_ENV === "production";
 const isVercel = isVercelRuntime();

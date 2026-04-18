@@ -18,7 +18,12 @@ export function getPublicRequestOrigin(req: Request): { protocol: string; host: 
     firstHeaderValue(req.get("x-forwarded-proto") ?? undefined);
   const protocol = (protoHeader ?? req.protocol).replace(/:$/, "");
 
+  /** Vercel / many CDNs set this when Host is internal or the deployment hostname. */
+  const forwardedHost =
+    firstHeaderValue(req.headers["x-forwarded-host"] as string | string[] | undefined) ??
+    firstHeaderValue(req.get("x-forwarded-host") ?? undefined);
   const hostHeader =
+    forwardedHost ??
     firstHeaderValue(req.headers.host as string | string[] | undefined) ??
     firstHeaderValue(req.get("host") ?? undefined);
   const host = hostHeader ?? "localhost";

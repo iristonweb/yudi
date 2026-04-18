@@ -9,6 +9,10 @@ import { isVercelRuntime } from "./runtime.js";
 
 const app: Express = express();
 
+if (isVercelRuntime()) {
+  app.set("trust proxy", true);
+}
+
 // pino-http can break some serverless runtimes (worker threads); skip on Vercel.
 if (!isVercelRuntime()) {
   app.use(

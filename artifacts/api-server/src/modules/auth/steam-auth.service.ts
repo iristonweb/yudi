@@ -15,6 +15,12 @@ const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
 
 const STEAM_IS_VALID_REGEX = /is_valid\s*:\s*true/i;
 
+/** Fetch API response shape (Express also has `Response` — avoid name clash in typings). */
+interface FetchHttpResponse {
+  readonly status: number;
+  text(): Promise<string>;
+}
+
 export class SteamAuthService {
   getAuthUrl(returnUrl: string): string {
     const params = new URLSearchParams({
@@ -52,12 +58,25 @@ export class SteamAuthService {
     }
     body.set("openid.mode", "check_authentication");
 
-    const steamHttpResponse = await globalThis.fetch(STEAM_OPENID_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body,
-      signal: AbortSignal.timeout(15_000),
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15_000);
+    let steamHttpResponse: FetchHttpResponse;
+    try {
+      steamHttpResponse = (await globalThis.fetch(STEAM_OPENID_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+        signal: controller.signal,
+      })) as FetchHttpResponse;
+    } catch (err) {
+      logger.warn(
+        { err: err instanceof Error ? err.message : String(err) },
+        "Steam OpenID check_authentication request failed",
+      );
+      return false;
+    } finally {
+      clearTimeout(timeoutId);
+    }
     const text = await steamHttpResponse.text();
     const ok = STEAM_IS_VALID_REGEX.test(text);
     if (!ok) {

@@ -17,7 +17,10 @@ import { logger } from "../../lib/logger.js";
 const router = Router();
 
 function getFrontendBaseUrl(): string {
-  return (process.env.FRONTEND_URL ?? "http://localhost:5174").replace(/\/$/, "");
+  const raw = process.env.FRONTEND_URL?.trim();
+  const base =
+    raw && raw.length > 0 ? raw : "http://localhost:5174";
+  return base.replace(/\/$/, "");
 }
 
 /** Express may surface duplicate query keys as string[]. */
@@ -137,7 +140,17 @@ router.get("/steam/callback", strictRateLimit, (req, res, next) => {
 
       safeSteamAuthRedirectSuccess(res, next, token);
     } catch (err) {
-      logger.error({ err }, "Steam callback failed");
+      try {
+        logger.error(
+          {
+            message: err instanceof Error ? err.message : String(err),
+            name: err instanceof Error ? err.name : undefined,
+          },
+          "Steam callback failed",
+        );
+      } catch {
+        // avoid throwing from logger (would bypass redirect and yield 500)
+      }
       safeSteamAuthRedirectError(res, next, "CALLBACK_FAILED", err);
     }
   })().catch(next);

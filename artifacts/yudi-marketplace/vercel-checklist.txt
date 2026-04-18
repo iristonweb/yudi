@@ -1,0 +1,22 @@
+Vercel project (yudi-marketplace frontend)
+==========================================
+
+1) New Vercel project → Import the same Git repo as the API.
+
+2) Settings → General → Root Directory
+   Set to: artifacts/yudi-marketplace
+
+3) Framework Preset: Vite (or Other + static output; vercel.json defines output).
+
+4) Settings → Environment Variables (Production / Preview)
+   Required:
+   - VITE_API_BASE_URL = https://<your-api-host>   (no trailing slash)
+     Example production API: https://yudi-api-server.vercel.app
+
+   After first deploy, set on the API project (yudi-api-server):
+   - FRONTEND_URL = https://<this-frontend-deployment>.vercel.app
+     (or your custom domain; no trailing slash)
+
+5) CORS: API already uses cors({ origin: true, credentials: true }) for browser calls.
+
+6) Smoke test: open the frontend URL, catalog/items should load if DATABASE_URL is set on API.

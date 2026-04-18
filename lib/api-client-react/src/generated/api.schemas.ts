@@ -45,6 +45,8 @@ export interface UserProfile {
   kycStatus: UserProfileKycStatus;
   isActive: boolean;
   createdAt: string;
+  tradeUrl?: string | null;
+  email?: string | null;
 }
 
 export interface AuthResponse {
@@ -226,6 +228,29 @@ export interface CreateWithdrawalRequest {
   tradeUrl: string;
 }
 
+export interface MarketplaceItem {
+  id: number;
+  marketHashName: string;
+  iconUrl?: string | null;
+  inspectUrl?: string | null;
+  condition?: string | null;
+  float?: number | null;
+  rarity?: string | null;
+  isStatTrak: boolean;
+  isSouvenir: boolean;
+  status: string;
+  listedPrice?: number | null;
+  marketBasePrice?: number | null;
+  weaponCategory: string;
+  previewBotTotal: number;
+  previewP2pTotal: number;
+}
+
+export interface ItemListResponse {
+  items: MarketplaceItem[];
+  total: number;
+}
+
 export type SteamAuthCallbackParams = {
   "openid.mode"?: string;
   "openid.identity"?: string;
@@ -279,4 +304,24 @@ export const ListWithdrawalsStatus = {
   failed: "failed",
   sla_breached: "sla_breached",
   compensated: "compensated",
+} as const;
+
+export type ListMarketplaceItemsParams = {
+  search?: string;
+  sort?: ListMarketplaceItemsSort;
+  /**
+   * Weapon category filter (e.g. Rifle, Pistol) or "all"
+   */
+  category?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export type ListMarketplaceItemsSort =
+  (typeof ListMarketplaceItemsSort)[keyof typeof ListMarketplaceItemsSort];
+
+export const ListMarketplaceItemsSort = {
+  price_asc: "price_asc",
+  price_desc: "price_desc",
+  name_asc: "name_asc",
 } as const;

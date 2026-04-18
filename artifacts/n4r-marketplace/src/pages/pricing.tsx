@@ -1,54 +1,48 @@
 import { useState } from "react";
-import { useCalculatePrice, useGetPriceAuditLogs, getGetPriceAuditLogsQueryKey } from "@workspace/api-client-react";
+import {
+  calculatePrice,
+  useGetPriceAuditLogs,
+  getGetPriceAuditLogsQueryKey,
+  type PriceBreakdown,
+} from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import Layout from "@/components/layout";
-
-type CalcResult = {
-  marketBasePrice: number;
-  liquidityFee: number;
-  liquidityFeePercent: number;
-  spread: number;
-  spreadPercent: number;
-  finalPrice: number;
-  priceSource: string;
-  calculatedAt: string;
-};
 
 export default function Pricing() {
   const queryClient = useQueryClient();
   const [marketHashName, setMarketHashName] = useState("AK-47 | Redline (Field-Tested)");
   const [tradeType, setTradeType] = useState<"bot" | "p2p">("bot");
   const [basePrice, setBasePrice] = useState("25.00");
-  const [result, setResult] = useState<CalcResult | null>(null);
+  const [result, setResult] = useState<PriceBreakdown | null>(null);
+  const [comparePreview, setComparePreview] = useState<{
+    bot: number;
+    p2p: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [calculating, setCalculating] = useState(false);
 
-  const calculateMutation = useCalculatePrice();
   const { data: auditLogs } = useGetPriceAuditLogs({ limit: 10, offset: 0 });
 
-  const handleCalculate = () => {
+  const handleCalculate = async () => {
     setError(null);
-    calculateMutation.mutate(
-      {
-        data: {
-          marketHashName,
-          tradeType,
-          marketBasePrice: parseFloat(basePrice) || undefined,
-        },
-      },
-      {
-        onSuccess: (data) => {
-          setResult(data);
-          queryClient.invalidateQueries({ queryKey: getGetPriceAuditLogsQueryKey() });
-        },
-        onError: () => {
-          setError("Ошибка расчёта. Проверь данные и попробуй снова.");
-        },
-      }
-    );
+    const base = parseFloat(basePrice) || undefined;
+    if (!marketHashName) return;
+    setCalculating(true);
+    try {
+      const [bot, p2p, selected] = await Promise.all([
+        calculatePrice({ marketHashName, tradeType: "bot", marketBasePrice: base }),
+        calculatePrice({ marketHashName, tradeType: "p2p", marketBasePrice: base }),
+        calculatePrice({ marketHashName, tradeType, marketBasePrice: base }),
+      ]);
+      setComparePreview({ bot: bot.finalPrice, p2p: p2p.finalPrice });
+      setResult(selected);
+      await queryClient.invalidateQueries({ queryKey: getGetPriceAuditLogsQueryKey() });
+    } catch {
+      setError("Ошибка расчёта. Проверь данные и попробуй снова.");
+    } finally {
+      setCalculating(false);
+    }
   };
-
-  const botFinalPrice = parseFloat(basePrice || "0") * 1.08;
-  const p2pFinalPrice = parseFloat(basePrice || "0") * 1.03;
 
   return (
     <Layout>
@@ -106,24 +100,30 @@ export default function Pricing() {
           </div>
         </div>
 
-        {/* Quick compare (live) */}
-        {parseFloat(basePrice) > 0 && (
+        {comparePreview && parseFloat(basePrice) > 0 && (
           <div className="bg-card border border-border rounded-lg p-5 space-y-3">
             <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
-              Быстрое сравнение для ${parseFloat(basePrice).toFixed(2)}
+              Быстрое сравнение для ${parseFloat(basePrice).toFixed(2)} (API)
             </h2>
             <div className="grid grid-cols-2 gap-3 font-mono text-sm">
               <div className="text-center p-3 rounded border border-primary/20 bg-primary/5">
                 <p className="text-xs text-muted-foreground mb-1">Bot</p>
-                <p className="text-lg font-bold text-primary">${botFinalPrice.toFixed(2)}</p>
+                <p className="text-lg font-bold text-primary">
+                  ${comparePreview.bot.toFixed(2)}
+                </p>
               </div>
               <div className="text-center p-3 rounded border border-yellow-400/20 bg-yellow-400/5">
                 <p className="text-xs text-muted-foreground mb-1">P2P</p>
-                <p className="text-lg font-bold text-yellow-400">${p2pFinalPrice.toFixed(2)}</p>
+                <p className="text-lg font-bold text-yellow-400">
+                  ${comparePreview.p2p.toFixed(2)}
+                </p>
               </div>
             </div>
             <p className="text-xs font-mono text-muted-foreground text-center">
-              Экономия через P2P: <span className="text-emerald-400">${(botFinalPrice - p2pFinalPrice).toFixed(2)}</span>
+              Экономия через P2P:{" "}
+              <span className="text-emerald-400">
+                ${(comparePreview.bot - comparePreview.p2p).toFixed(2)}
+              </span>
             </p>
           </div>
         )}
@@ -184,12 +184,13 @@ export default function Pricing() {
             )}
 
             <button
-              onClick={handleCalculate}
-              disabled={calculateMutation.isPending || !marketHashName || !basePrice}
+              type="button"
+              onClick={() => void handleCalculate()}
+              disabled={calculating || !marketHashName || !basePrice}
               className="w-full bg-primary text-primary-foreground py-2 rounded font-mono text-sm hover:opacity-90 transition-opacity disabled:opacity-50"
               data-testid="calculate-price-btn"
             >
-              {calculateMutation.isPending ? "Calculating..." : "Calculate Price"}
+              {calculating ? "Calculating..." : "Calculate Price"}
             </button>
           </div>
 
@@ -212,7 +213,8 @@ export default function Pricing() {
                 <span className="text-primary text-lg">${result.finalPrice.toFixed(2)}</span>
               </div>
               <p className="text-xs text-muted-foreground">
-                Source: {result.priceSource} · {new Date(result.calculatedAt).toLocaleTimeString()}
+                Source: {result.priceSource} ·{" "}
+                {new Date(result.calculatedAt).toLocaleTimeString()}
               </p>
             </div>
           )}

@@ -9,6 +9,10 @@ import { NotFoundError } from "../../core/errors";
 
 const router = Router();
 
+function getFrontendBaseUrl(): string {
+  return (process.env.FRONTEND_URL ?? "http://localhost:5173").replace(/\/$/, "");
+}
+
 router.get("/steam/url", strictRateLimit, (req, res) => {
   const protocol = req.headers["x-forwarded-proto"] ?? req.protocol;
   const host = req.headers.host ?? "localhost";
@@ -23,33 +27,30 @@ router.get("/steam/callback", strictRateLimit, async (req, res, next) => {
     const mode = req.query["openid.mode"];
 
     if (mode !== "id_res" || typeof claimedId !== "string") {
-      res.status(401).json({ error: "Steam auth failed", code: "AUTH_FAILED" });
+      res.redirect(
+        302,
+        `${getFrontendBaseUrl()}/auth?error=${encodeURIComponent("AUTH_FAILED")}`,
+      );
       return;
     }
 
     const steamId = steamAuthService.extractSteamId(claimedId);
 
     if (!steamId) {
-      res.status(401).json({ error: "Invalid Steam ID", code: "AUTH_FAILED" });
+      res.redirect(
+        302,
+        `${getFrontendBaseUrl()}/auth?error=${encodeURIComponent("AUTH_FAILED")}`,
+      );
       return;
     }
 
     const user = await steamAuthService.findOrCreateUser(steamId);
     const token = steamAuthService.issueToken(user!);
 
-    res.json({
-      token,
-      user: {
-        id: user?.id,
-        steamId: user?.steamId,
-        displayName: user?.displayName,
-        avatarUrl: user?.avatarUrl,
-        trustScore: user?.trustScore,
-        kycStatus: user?.kycStatus,
-        isActive: user?.isActive,
-        createdAt: user?.createdAt,
-      },
-    });
+    res.redirect(
+      302,
+      `${getFrontendBaseUrl()}/auth?token=${encodeURIComponent(token)}`,
+    );
   } catch (err) {
     next(err);
   }
@@ -74,6 +75,8 @@ router.get("/me", requireAuth, async (req, res, next) => {
       kycStatus: user.kycStatus,
       isActive: user.isActive,
       createdAt: user.createdAt,
+      tradeUrl: user.tradeUrl,
+      email: user.email,
     });
   } catch (err) {
     next(err);

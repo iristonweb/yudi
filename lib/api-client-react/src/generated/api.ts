@@ -17,7 +17,6 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
-  AuthResponse,
   CreateTradeRequest,
   CreateWithdrawalRequest,
   ErrorResponse,
@@ -25,8 +24,11 @@ import type {
   GetSteamInventoryParams,
   HealthStatus,
   InventoryResponse,
+  ItemListResponse,
+  ListMarketplaceItemsParams,
   ListTradesParams,
   ListWithdrawalsParams,
+  MarketplaceItem,
   PriceAuditLogListResponse,
   PriceBreakdown,
   PriceCalculateRequest,
@@ -223,8 +225,8 @@ export const getSteamAuthCallbackUrl = (params?: SteamAuthCallbackParams) => {
 export const steamAuthCallback = async (
   params?: SteamAuthCallbackParams,
   options?: RequestInit,
-): Promise<AuthResponse> => {
-  return customFetch<AuthResponse>(getSteamAuthCallbackUrl(params), {
+): Promise<unknown> => {
+  return customFetch<unknown>(getSteamAuthCallbackUrl(params), {
     ...options,
     method: "GET",
   });
@@ -238,7 +240,7 @@ export const getSteamAuthCallbackQueryKey = (
 
 export const getSteamAuthCallbackQueryOptions = <
   TData = Awaited<ReturnType<typeof steamAuthCallback>>,
-  TError = ErrorType<ErrorResponse>,
+  TError = ErrorType<void>,
 >(
   params?: SteamAuthCallbackParams,
   options?: {
@@ -269,7 +271,7 @@ export const getSteamAuthCallbackQueryOptions = <
 export type SteamAuthCallbackQueryResult = NonNullable<
   Awaited<ReturnType<typeof steamAuthCallback>>
 >;
-export type SteamAuthCallbackQueryError = ErrorType<ErrorResponse>;
+export type SteamAuthCallbackQueryError = ErrorType<void>;
 
 /**
  * @summary Steam OAuth callback
@@ -277,7 +279,7 @@ export type SteamAuthCallbackQueryError = ErrorType<ErrorResponse>;
 
 export function useSteamAuthCallback<
   TData = Awaited<ReturnType<typeof steamAuthCallback>>,
-  TError = ErrorType<ErrorResponse>,
+  TError = ErrorType<void>,
 >(
   params?: SteamAuthCallbackParams,
   options?: {
@@ -1447,6 +1449,195 @@ export function useGetWithdrawalById<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetWithdrawalByIdQueryOptions(withdrawalId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List available marketplace items
+ */
+export const getListMarketplaceItemsUrl = (
+  params?: ListMarketplaceItemsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/v1/items?${stringifiedParams}`
+    : `/api/v1/items`;
+};
+
+export const listMarketplaceItems = async (
+  params?: ListMarketplaceItemsParams,
+  options?: RequestInit,
+): Promise<ItemListResponse> => {
+  return customFetch<ItemListResponse>(getListMarketplaceItemsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListMarketplaceItemsQueryKey = (
+  params?: ListMarketplaceItemsParams,
+) => {
+  return [`/api/v1/items`, ...(params ? [params] : [])] as const;
+};
+
+export const getListMarketplaceItemsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMarketplaceItems>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListMarketplaceItemsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listMarketplaceItems>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListMarketplaceItemsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listMarketplaceItems>>
+  > = ({ signal }) =>
+    listMarketplaceItems(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMarketplaceItems>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListMarketplaceItemsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listMarketplaceItems>>
+>;
+export type ListMarketplaceItemsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List available marketplace items
+ */
+
+export function useListMarketplaceItems<
+  TData = Awaited<ReturnType<typeof listMarketplaceItems>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListMarketplaceItemsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listMarketplaceItems>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListMarketplaceItemsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get marketplace item by ID
+ */
+export const getGetMarketplaceItemByIdUrl = (itemId: number) => {
+  return `/api/v1/items/${itemId}`;
+};
+
+export const getMarketplaceItemById = async (
+  itemId: number,
+  options?: RequestInit,
+): Promise<MarketplaceItem> => {
+  return customFetch<MarketplaceItem>(getGetMarketplaceItemByIdUrl(itemId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMarketplaceItemByIdQueryKey = (itemId: number) => {
+  return [`/api/v1/items/${itemId}`] as const;
+};
+
+export const getGetMarketplaceItemByIdQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMarketplaceItemById>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  itemId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getMarketplaceItemById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetMarketplaceItemByIdQueryKey(itemId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMarketplaceItemById>>
+  > = ({ signal }) =>
+    getMarketplaceItemById(itemId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!itemId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMarketplaceItemById>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMarketplaceItemByIdQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMarketplaceItemById>>
+>;
+export type GetMarketplaceItemByIdQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Get marketplace item by ID
+ */
+
+export function useGetMarketplaceItemById<
+  TData = Awaited<ReturnType<typeof getMarketplaceItemById>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  itemId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getMarketplaceItemById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMarketplaceItemByIdQueryOptions(itemId, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

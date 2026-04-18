@@ -28,6 +28,8 @@ router.get("/:userId", async (req, res, next) => {
       kycStatus: user.kycStatus,
       isActive: user.isActive,
       createdAt: user.createdAt,
+      tradeUrl: user.tradeUrl,
+      email: user.email,
     });
   } catch (err) {
     next(err);
@@ -70,6 +72,8 @@ router.patch("/:userId", requireAuth, async (req, res, next) => {
       kycStatus: updated.kycStatus,
       isActive: updated.isActive,
       createdAt: updated.createdAt,
+      tradeUrl: updated.tradeUrl,
+      email: updated.email,
     });
   } catch (err) {
     next(err);

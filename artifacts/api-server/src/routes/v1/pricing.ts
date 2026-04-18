@@ -3,7 +3,6 @@ import { pricingService } from "../../modules/pricing/transparent-calculator.ser
 import { db } from "@workspace/db";
 import { priceAuditLogsTable } from "@workspace/db/schema";
 import { desc, eq, count } from "drizzle-orm";
-import { requireAuth } from "../../middleware/auth";
 import { defaultRateLimit } from "../../middleware/rate-limit";
 
 const router = Router();

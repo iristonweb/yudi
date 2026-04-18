@@ -3,12 +3,23 @@ import { useGetTradeById } from "@workspace/api-client-react";
 import Layout from "@/components/layout";
 import { Link } from "wouter";
 
-const STATUS_STEPS = [
+const HAPPY_PATH = [
   "pending",
   "offer_sent",
   "accepted",
   "completed",
-];
+] as const;
+
+const NEGATIVE_STATUSES = [
+  "declined",
+  "cancelled",
+  "failed",
+  "expired",
+] as const;
+
+function isNegativeStatus(status: string): boolean {
+  return (NEGATIVE_STATUSES as readonly string[]).includes(status);
+}
 
 export default function TradeDetail() {
   const params = useParams<{ tradeId: string }>();
@@ -32,7 +43,10 @@ export default function TradeDetail() {
         <div className="max-w-2xl mx-auto text-center py-16">
           <p className="text-muted-foreground font-mono">Trade not found.</p>
           <Link href="/trades">
-            <button className="mt-4 text-sm font-mono text-primary hover:underline">
+            <button
+              type="button"
+              className="mt-4 text-sm font-mono text-primary hover:underline"
+            >
               Back to trades
             </button>
           </Link>
@@ -41,14 +55,22 @@ export default function TradeDetail() {
     );
   }
 
-  const currentStep = STATUS_STEPS.indexOf(trade.status);
+  const negative = isNegativeStatus(trade.status);
+  const stepIdx = HAPPY_PATH.indexOf(
+    trade.status as (typeof HAPPY_PATH)[number],
+  );
+  const currentStep =
+    negative ? -1 : stepIdx >= 0 ? stepIdx : 0;
 
   return (
     <Layout>
       <div className="max-w-2xl mx-auto space-y-6">
         <div className="flex items-center gap-3">
           <Link href="/trades">
-            <button className="text-xs font-mono text-muted-foreground hover:text-foreground transition-colors">
+            <button
+              type="button"
+              className="text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
+            >
               Trades
             </button>
           </Link>
@@ -75,43 +97,54 @@ export default function TradeDetail() {
             </span>
           </div>
 
-          {/* Status timeline */}
           <div className="space-y-2">
             <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
               Status
             </h2>
-            <div className="flex items-center gap-2">
-              {STATUS_STEPS.map((step, i) => (
-                <div key={step} className="flex items-center gap-2">
-                  <div
-                    className={`w-2 h-2 rounded-full ${
-                      i <= currentStep ? "bg-primary" : "bg-border"
-                    }`}
-                  />
-                  <span
-                    className={`text-xs font-mono ${
-                      i === currentStep
-                        ? "text-primary"
-                        : i < currentStep
-                        ? "text-muted-foreground"
-                        : "text-border"
-                    }`}
-                  >
-                    {step.replace("_", " ")}
-                  </span>
-                  {i < STATUS_STEPS.length - 1 && (
+            {negative ? (
+              <div className="rounded border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-mono text-destructive">
+                Сделка не завершена успешно:{" "}
+                <span className="font-bold">{trade.status.replace("_", " ")}</span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-y-2 gap-x-1">
+                {HAPPY_PATH.map((step, i) => (
+                  <div key={step} className="flex items-center gap-2">
                     <div
-                      className={`h-px w-6 ${
-                        i < currentStep ? "bg-primary" : "bg-border"
+                      className={`w-2 h-2 rounded-full ${
+                        i <= currentStep ? "bg-primary" : "bg-border"
                       }`}
                     />
-                  )}
-                </div>
-              ))}
-            </div>
+                    <span
+                      className={`text-xs font-mono ${
+                        i === currentStep
+                          ? "text-primary"
+                          : i < currentStep
+                            ? "text-muted-foreground"
+                            : "text-muted-foreground/50"
+                      }`}
+                    >
+                      {step.replace("_", " ")}
+                    </span>
+                    {i < HAPPY_PATH.length - 1 && (
+                      <div
+                        className={`h-px w-4 sm:w-6 shrink-0 ${
+                          i < currentStep ? "bg-primary" : "bg-border"
+                        }`}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {!negative && (
+              <p className="text-xs font-mono text-muted-foreground">
+                Текущий статус:{" "}
+                <span className="text-foreground">{trade.status.replace("_", " ")}</span>
+              </p>
+            )}
           </div>
 
-          {/* Price breakdown */}
           <div className="space-y-2">
             <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
               Price Breakdown
@@ -136,7 +169,6 @@ export default function TradeDetail() {
             </div>
           </div>
 
-          {/* Details */}
           <div className="grid grid-cols-2 gap-4 text-sm font-mono">
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
@@ -144,7 +176,7 @@ export default function TradeDetail() {
               </p>
               <p>#{trade.buyerId}</p>
             </div>
-            {trade.sellerId && (
+            {trade.sellerId != null && (
               <div>
                 <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
                   Seller ID

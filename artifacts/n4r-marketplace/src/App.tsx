@@ -9,6 +9,7 @@ import NotFound from "@/pages/not-found";
 import Home from "@/pages/home";
 import Trades from "@/pages/trades";
 import TradeDetail from "@/pages/trade-detail";
+import ItemDetail from "@/pages/item-detail";
 import Withdrawals from "@/pages/withdrawals";
 import Pricing from "@/pages/pricing";
 import Profile from "@/pages/profile";
@@ -27,6 +28,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
+      <Route path="/items/:itemId" component={ItemDetail} />
       <Route path="/trades" component={Trades} />
       <Route path="/trades/:tradeId" component={TradeDetail} />
       <Route path="/withdrawals" component={Withdrawals} />

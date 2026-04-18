@@ -36,7 +36,10 @@ const PRICING_CONFIG = {
 const FALLBACK_BASE_PRICE = 1.0;
 
 export class TransparentPricingService {
-  async calculate(input: PriceInput): Promise<PriceResult> {
+  /**
+   * Same formula as calculate but does not write audit logs — safe for bulk listing responses.
+   */
+  preview(input: PriceInput): PriceResult {
     const basePrice = input.marketBasePrice ?? FALLBACK_BASE_PRICE;
     const priceSource = input.marketBasePrice ? "provided" : "fallback";
     const config = PRICING_CONFIG[input.tradeType];
@@ -45,7 +48,7 @@ export class TransparentPricingService {
     const spread = this.round(basePrice * config.spreadPercent);
     const finalPrice = this.round(basePrice + liquidityFee + spread);
 
-    const result: PriceResult = {
+    return {
       marketHashName: input.marketHashName,
       tradeType: input.tradeType,
       marketBasePrice: basePrice,
@@ -57,9 +60,11 @@ export class TransparentPricingService {
       priceSource,
       calculatedAt: new Date(),
     };
+  }
 
+  async calculate(input: PriceInput): Promise<PriceResult> {
+    const result = this.preview(input);
     await this.logCalculation(result, input.itemId);
-
     return result;
   }
 

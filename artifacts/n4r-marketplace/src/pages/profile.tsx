@@ -1,6 +1,6 @@
 import { useGetMe, useUpdateUser } from "@workspace/api-client-react";
 import Layout from "@/components/layout";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "wouter";
 
 const KYC_COLORS: Record<string, string> = {
@@ -16,6 +16,12 @@ export default function Profile() {
   const [tradeUrl, setTradeUrl] = useState("");
   const [email, setEmail] = useState("");
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    setTradeUrl(user.tradeUrl ?? "");
+    setEmail(user.email ?? "");
+  }, [user]);
 
   if (isLoading) {
     return (

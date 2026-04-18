@@ -31,20 +31,6 @@ export const SteamAuthCallbackQueryParams = zod.object({
   "openid.claimed_id": zod.coerce.string().optional(),
 });
 
-export const SteamAuthCallbackResponse = zod.object({
-  token: zod.string(),
-  user: zod.object({
-    id: zod.number(),
-    steamId: zod.string(),
-    displayName: zod.string(),
-    avatarUrl: zod.string().nullish(),
-    trustScore: zod.number(),
-    kycStatus: zod.enum(["none", "pending", "verified", "rejected"]),
-    isActive: zod.boolean(),
-    createdAt: zod.coerce.date(),
-  }),
-});
-
 /**
  * @summary Get current authenticated user
  */
@@ -57,6 +43,8 @@ export const GetMeResponse = zod.object({
   kycStatus: zod.enum(["none", "pending", "verified", "rejected"]),
   isActive: zod.boolean(),
   createdAt: zod.coerce.date(),
+  tradeUrl: zod.string().nullish(),
+  email: zod.string().nullish(),
 });
 
 /**
@@ -83,6 +71,8 @@ export const GetUserByIdResponse = zod.object({
   kycStatus: zod.enum(["none", "pending", "verified", "rejected"]),
   isActive: zod.boolean(),
   createdAt: zod.coerce.date(),
+  tradeUrl: zod.string().nullish(),
+  email: zod.string().nullish(),
 });
 
 /**
@@ -106,6 +96,8 @@ export const UpdateUserResponse = zod.object({
   kycStatus: zod.enum(["none", "pending", "verified", "rejected"]),
   isActive: zod.boolean(),
   createdAt: zod.coerce.date(),
+  tradeUrl: zod.string().nullish(),
+  email: zod.string().nullish(),
 });
 
 /**
@@ -373,4 +365,69 @@ export const GetWithdrawalByIdResponse = zod.object({
   slaBreached: zod.boolean(),
   compensationAmount: zod.number().nullish(),
   createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary List available marketplace items
+ */
+export const listMarketplaceItemsQuerySortDefault = `price_asc`;
+export const listMarketplaceItemsQueryLimitDefault = 24;
+export const listMarketplaceItemsQueryOffsetDefault = 0;
+
+export const ListMarketplaceItemsQueryParams = zod.object({
+  search: zod.coerce.string().optional(),
+  sort: zod
+    .enum(["price_asc", "price_desc", "name_asc"])
+    .default(listMarketplaceItemsQuerySortDefault),
+  category: zod.coerce.string().optional(),
+  limit: zod.coerce.number().default(listMarketplaceItemsQueryLimitDefault),
+  offset: zod.coerce.number().default(listMarketplaceItemsQueryOffsetDefault),
+});
+
+export const ListMarketplaceItemsResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      marketHashName: zod.string(),
+      iconUrl: zod.string().nullish(),
+      inspectUrl: zod.string().nullish(),
+      condition: zod.string().nullish(),
+      float: zod.number().nullish(),
+      rarity: zod.string().nullish(),
+      isStatTrak: zod.boolean(),
+      isSouvenir: zod.boolean(),
+      status: zod.string(),
+      listedPrice: zod.number().nullish(),
+      marketBasePrice: zod.number().nullish(),
+      weaponCategory: zod.string(),
+      previewBotTotal: zod.number(),
+      previewP2pTotal: zod.number(),
+    }),
+  ),
+  total: zod.number(),
+});
+
+/**
+ * @summary Get marketplace item by ID
+ */
+export const GetMarketplaceItemByIdParams = zod.object({
+  itemId: zod.coerce.number(),
+});
+
+export const GetMarketplaceItemByIdResponse = zod.object({
+  id: zod.number(),
+  marketHashName: zod.string(),
+  iconUrl: zod.string().nullish(),
+  inspectUrl: zod.string().nullish(),
+  condition: zod.string().nullish(),
+  float: zod.number().nullish(),
+  rarity: zod.string().nullish(),
+  isStatTrak: zod.boolean(),
+  isSouvenir: zod.boolean(),
+  status: zod.string(),
+  listedPrice: zod.number().nullish(),
+  marketBasePrice: zod.number().nullish(),
+  weaponCategory: zod.string(),
+  previewBotTotal: zod.number(),
+  previewP2pTotal: zod.number(),
 });

@@ -22,6 +22,8 @@ tags:
     description: Trade management (Bot & P2P)
   - name: withdrawals
     description: Withdrawal requests and SLA tracking
+  - name: items
+    description: Marketplace catalog
 
 paths:
   /healthz:
@@ -70,18 +72,13 @@ paths:
           schema:
             type: string
       responses:
-        "200":
-          description: Auth successful
-          content:
-            application/json:
+        "302":
+          description: Redirect to frontend `/auth` with `token` or `error` query param
+          headers:
+            Location:
               schema:
-                $ref: "#/components/schemas/AuthResponse"
-        "401":
-          description: Auth failed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                type: string
+                example: http://localhost:5173/auth?token=eyJ...
 
   /v1/auth/me:
     get:
@@ -436,6 +433,70 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/items:
+    get:
+      operationId: listMarketplaceItems
+      tags: [items]
+      summary: List available marketplace items
+      parameters:
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [price_asc, price_desc, name_asc]
+            default: price_asc
+        - in: query
+          name: category
+          schema:
+            type: string
+            description: Weapon category filter (e.g. Rifle, Pistol) or "all"
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 24
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Item listings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemListResponse"
+
+  /v1/items/{itemId}:
+    get:
+      operationId: getMarketplaceItemById
+      tags: [items]
+      summary: Get marketplace item by ID
+      parameters:
+        - in: path
+          name: itemId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Item details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketplaceItem"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -516,6 +577,12 @@ components:
         createdAt:
           type: string
           format: date-time
+        tradeUrl:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
       required:
         - id
         - steamId
@@ -852,3 +919,66 @@ components:
       required:
         - itemId
         - tradeUrl
+
+    MarketplaceItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        marketHashName:
+          type: string
+        iconUrl:
+          type: string
+          nullable: true
+        inspectUrl:
+          type: string
+          nullable: true
+        condition:
+          type: string
+          nullable: true
+        float:
+          type: number
+          nullable: true
+        rarity:
+          type: string
+          nullable: true
+        isStatTrak:
+          type: boolean
+        isSouvenir:
+          type: boolean
+        status:
+          type: string
+        listedPrice:
+          type: number
+          nullable: true
+        marketBasePrice:
+          type: number
+          nullable: true
+        weaponCategory:
+          type: string
+        previewBotTotal:
+          type: number
+        previewP2pTotal:
+          type: number
+      required:
+        - id
+        - marketHashName
+        - isStatTrak
+        - isSouvenir
+        - status
+        - weaponCategory
+        - previewBotTotal
+        - previewP2pTotal
+
+    ItemListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MarketplaceItem"
+        total:
+          type: integer
+      required:
+        - items
+        - total

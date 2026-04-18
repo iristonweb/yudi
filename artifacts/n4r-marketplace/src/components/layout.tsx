@@ -1,6 +1,10 @@
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
+import { Menu } from "lucide-react";
 import { useGetMe } from "@workspace/api-client-react";
 import { clearToken } from "@/lib/auth";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -9,6 +13,7 @@ interface LayoutProps {
 export default function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
   const { data: user } = useGetMe();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const navLinks = [
     { href: "/", label: "Marketplace" },
@@ -26,13 +31,45 @@ export default function Layout({ children }: LayoutProps) {
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       <header className="border-b border-border bg-card sticky top-0 z-50">
         <div className="container mx-auto px-4 h-14 flex items-center justify-between gap-6">
-          <div className="flex items-center gap-8">
-            <Link href="/">
-              <span className="font-bold text-lg tracking-tighter font-sans text-foreground">
-                N4R
-                <span className="text-primary">.</span>
-              </span>
-            </Link>
+          <div className="flex items-center gap-3 md:gap-8">
+            <div className="flex items-center gap-2">
+              <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+                <SheetTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="md:hidden shrink-0"
+                    aria-label="Open menu"
+                  >
+                    <Menu className="h-5 w-5" />
+                  </Button>
+                </SheetTrigger>
+                <SheetContent side="left" className="w-[240px] pt-10">
+                  <nav className="flex flex-col gap-1">
+                    {navLinks.map(({ href, label }) => (
+                      <Link
+                        key={href}
+                        href={href}
+                        onClick={() => setMobileNavOpen(false)}
+                        className={`block px-3 py-2 rounded text-sm font-mono transition-colors ${
+                          location === href
+                            ? "bg-primary/10 text-primary"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {label}
+                      </Link>
+                    ))}
+                  </nav>
+                </SheetContent>
+              </Sheet>
+              <Link href="/">
+                <span className="font-bold text-lg tracking-tighter font-sans text-foreground">
+                  N4R
+                  <span className="text-primary">.</span>
+                </span>
+              </Link>
+            </div>
             <nav className="hidden md:flex items-center gap-1">
               {navLinks.map(({ href, label }) => (
                 <Link
@@ -69,6 +106,7 @@ export default function Layout({ children }: LayoutProps) {
                   </div>
                 </Link>
                 <button
+                  type="button"
                   onClick={handleLogout}
                   className="text-xs font-mono text-muted-foreground hover:text-destructive transition-colors"
                 >
@@ -77,7 +115,10 @@ export default function Layout({ children }: LayoutProps) {
               </div>
             ) : (
               <Link href="/auth">
-                <button className="text-sm font-mono bg-primary text-primary-foreground px-3 py-1.5 rounded hover:opacity-90 transition-opacity">
+                <button
+                  type="button"
+                  className="text-sm font-mono bg-primary text-primary-foreground px-3 py-1.5 rounded hover:opacity-90 transition-opacity"
+                >
                   Connect Steam
                 </button>
               </Link>

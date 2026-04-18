@@ -3,15 +3,10 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 
-const isViteBuild = process.argv.includes("build");
+/** Default dev/preview port — avoid 5173 (often used by other local Vite apps). */
+const DEFAULT_PORT = "5174";
 
-const rawPort = process.env.PORT ?? (isViteBuild ? "5173" : undefined);
-
-if (!rawPort) {
-  throw new Error(
-    "PORT environment variable is required but was not provided.",
-  );
-}
+const rawPort = process.env.PORT ?? DEFAULT_PORT;
 
 const port = Number(rawPort);
 
@@ -19,13 +14,7 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-const basePath = process.env.BASE_PATH ?? (isViteBuild ? "/" : undefined);
-
-if (!basePath) {
-  throw new Error(
-    "BASE_PATH environment variable is required but was not provided.",
-  );
-}
+const basePath = process.env.BASE_PATH ?? "/";
 
 export default defineConfig({
   base: basePath,

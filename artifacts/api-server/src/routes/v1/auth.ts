@@ -10,7 +10,7 @@ import { NotFoundError } from "../../core/errors.js";
 const router = Router();
 
 function getFrontendBaseUrl(): string {
-  return (process.env.FRONTEND_URL ?? "http://localhost:5173").replace(/\/$/, "");
+  return (process.env.FRONTEND_URL ?? "http://localhost:5174").replace(/\/$/, "");
 }
 
 router.get("/steam/url", strictRateLimit, (req, res) => {

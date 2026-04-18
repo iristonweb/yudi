@@ -4,15 +4,10 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { mockupPreviewPlugin } from "./mockupPreviewPlugin";
 
-const isViteBuild = process.argv.includes("build");
+/** Separate from yudi-marketplace (5174) so both can run locally. */
+const DEFAULT_PORT = "5175";
 
-const rawPort = process.env.PORT ?? (isViteBuild ? "5173" : undefined);
-
-if (!rawPort) {
-  throw new Error(
-    "PORT environment variable is required but was not provided.",
-  );
-}
+const rawPort = process.env.PORT ?? DEFAULT_PORT;
 
 const port = Number(rawPort);
 
@@ -20,13 +15,7 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-const basePath = process.env.BASE_PATH ?? (isViteBuild ? "/" : undefined);
-
-if (!basePath) {
-  throw new Error(
-    "BASE_PATH environment variable is required but was not provided.",
-  );
-}
+const basePath = process.env.BASE_PATH ?? "/";
 
 export default defineConfig({
   base: basePath,

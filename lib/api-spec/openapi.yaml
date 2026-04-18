@@ -78,7 +78,7 @@ paths:
             Location:
               schema:
                 type: string
-                example: http://localhost:5173/auth?token=eyJ...
+                example: http://localhost:5174/auth?token=eyJ...
 
   /v1/auth/me:
     get:

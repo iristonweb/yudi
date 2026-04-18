@@ -7,7 +7,7 @@ Vercel project (monorepo)
 2) Settings -> Environment Variables (Production / Preview as needed)
    - DATABASE_URL   (Postgres URL; required for /api/v1/*)
    - SESSION_SECRET (random hex, e.g. openssl rand -hex 32)
-   - FRONTEND_URL   (frontend base URL, no trailing slash)
+   - FRONTEND_URL   (frontend base URL, no trailing slash; local dev default http://localhost:5174)
 
 3) Settings -> Environment Variables
    Enable "Automatically expose System Environment Variables" when possible.

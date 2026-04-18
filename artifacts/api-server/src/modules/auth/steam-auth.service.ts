@@ -52,18 +52,18 @@ export class SteamAuthService {
     }
     body.set("openid.mode", "check_authentication");
 
-    const res = await fetch(STEAM_OPENID_ENDPOINT, {
+    const steamHttpResponse = await globalThis.fetch(STEAM_OPENID_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body,
       signal: AbortSignal.timeout(15_000),
     });
-    const text = await res.text();
+    const text = await steamHttpResponse.text();
     const ok = STEAM_IS_VALID_REGEX.test(text);
     if (!ok) {
       logger.warn(
         {
-          httpStatus: res.status,
+          httpStatus: steamHttpResponse.status,
           bodyPreview: text.slice(0, 500),
         },
         "Steam OpenID check_authentication response not valid",

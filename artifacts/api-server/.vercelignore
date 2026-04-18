@@ -1,0 +1,2 @@
+# Local esbuild output; Vercel bundles src/index.ts for the serverless function.
+dist

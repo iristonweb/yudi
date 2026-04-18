@@ -6,7 +6,7 @@
     "types": ["node"],
     "customConditions": []
   },
-  "include": ["src", "api"],
+  "include": ["src"],
   "references": [
     {
       "path": "../../lib/db"

@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "cd ../.. && pnpm install",
-  "buildCommand": "pnpm run build",
+  "buildCommand": "pnpm exec tsc -b ../../lib/db",
   "rewrites": [{ "source": "/", "destination": "/api" }]
 }

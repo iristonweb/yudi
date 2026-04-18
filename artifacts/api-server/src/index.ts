@@ -2,7 +2,7 @@ import "./load-env";
 import app from "./app";
 import { logger } from "./lib/logger";
 
-// Vercel runs `api/index.ts` (Express export). This file is for local/Docker `node dist/index.mjs`.
+// Vercel: default export is the Express app (see Express on Vercel). Local/Docker: `node dist/index.mjs`.
 if (!process.env["VERCEL"]) {
   const rawPort = process.env["PORT"];
 
@@ -27,3 +27,5 @@ if (!process.env["VERCEL"]) {
     logger.info({ port }, "Server listening");
   });
 }
+
+export default app;

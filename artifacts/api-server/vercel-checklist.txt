@@ -1,0 +1,19 @@
+Vercel project (monorepo)
+========================
+
+1) Settings -> General -> Root Directory
+   Set to: artifacts/api-server
+
+2) Settings -> Environment Variables (Production / Preview as needed)
+   - DATABASE_URL   (Postgres URL; required for /api/v1/*)
+   - SESSION_SECRET (random hex, e.g. openssl rand -hex 32)
+   - FRONTEND_URL   (frontend base URL, no trailing slash)
+
+3) Settings -> Environment Variables
+   Enable "Automatically expose System Environment Variables" when possible.
+
+4) If the site returns 500: Deployments -> latest -> Runtime Logs (stack trace).
+
+5) Smoke tests after deploy:
+   GET /
+   GET /api/healthz

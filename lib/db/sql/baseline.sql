@@ -1,6 +1,9 @@
--- YUDI marketplace schema (matches Drizzle lib/db/src/schema).
--- Use on a NEW empty Postgres (Neon / Supabase) OR prefer: from repo root, set DATABASE_URL in .env and run `pnpm db:push`.
--- If objects already exist, use `pnpm db:push` against that DB instead (Drizzle will diff).
+-- Full Postgres schema for YUDI API (auth, marketplace items, trades, pricing audit, withdrawals).
+-- Source of truth: lib/db/src/schema/*.ts — keep in sync with Drizzle.
+--
+-- Apply:
+--   A) From repo root: DATABASE_URL in .env → `pnpm db:push` (recommended; diffs against existing DB)
+--   B) New empty DB only: run this file in Neon/Supabase SQL editor (then use db:push for future changes)
 
 CREATE TYPE "kyc_status" AS ENUM ('none', 'pending', 'verified', 'rejected');
 
@@ -43,6 +46,7 @@ CREATE TYPE "withdraw_status" AS ENUM (
   'compensated'
 );
 
+-- users: Steam auth, profile, KYC, limits
 CREATE TABLE "users" (
   "id" serial PRIMARY KEY,
   "steam_id" text NOT NULL UNIQUE,
@@ -58,11 +62,12 @@ CREATE TABLE "users" (
   "updated_at" timestamp NOT NULL DEFAULT now()
 );
 
+-- items: marketplace listings (owner_id → users)
 CREATE TABLE "items" (
   "id" serial PRIMARY KEY,
   "asset_id" text NOT NULL,
   "steam_item_id" text NOT NULL,
-  "owner_id" integer NOT NULL,
+  "owner_id" integer NOT NULL REFERENCES "users" ("id"),
   "market_hash_name" text NOT NULL,
   "inspect_url" text,
   "icon_url" text,
@@ -78,6 +83,11 @@ CREATE TABLE "items" (
   "updated_at" timestamp NOT NULL DEFAULT now()
 );
 
+CREATE INDEX "idx_items_status" ON "items" ("status");
+CREATE INDEX "idx_items_market_hash_name" ON "items" ("market_hash_name");
+CREATE INDEX "idx_items_owner_id" ON "items" ("owner_id");
+
+-- price_audit_logs: transparent pricing / calculator
 CREATE TABLE "price_audit_logs" (
   "id" serial PRIMARY KEY,
   "item_id" integer REFERENCES "items" ("id"),
@@ -94,6 +104,10 @@ CREATE TABLE "price_audit_logs" (
   "calculated_at" timestamp NOT NULL DEFAULT now()
 );
 
+CREATE INDEX "idx_price_audit_logs_item_id" ON "price_audit_logs" ("item_id");
+CREATE INDEX "idx_price_audit_logs_calculated_at" ON "price_audit_logs" ("calculated_at");
+
+-- trades: bot / P2P
 CREATE TABLE "trades" (
   "id" serial PRIMARY KEY,
   "buyer_id" integer NOT NULL REFERENCES "users" ("id"),
@@ -114,6 +128,12 @@ CREATE TABLE "trades" (
   "updated_at" timestamp NOT NULL DEFAULT now()
 );
 
+CREATE INDEX "idx_trades_buyer_id" ON "trades" ("buyer_id");
+CREATE INDEX "idx_trades_seller_id" ON "trades" ("seller_id");
+CREATE INDEX "idx_trades_item_id" ON "trades" ("item_id");
+CREATE INDEX "idx_trades_created_at" ON "trades" ("created_at");
+
+-- withdraw_requests: withdrawal pipeline
 CREATE TABLE "withdraw_requests" (
   "id" serial PRIMARY KEY,
   "user_id" integer NOT NULL REFERENCES "users" ("id"),
@@ -130,3 +150,6 @@ CREATE TABLE "withdraw_requests" (
   "created_at" timestamp NOT NULL DEFAULT now(),
   "updated_at" timestamp NOT NULL DEFAULT now()
 );
+
+CREATE INDEX "idx_withdraw_requests_user_id" ON "withdraw_requests" ("user_id");
+CREATE INDEX "idx_withdraw_requests_status" ON "withdraw_requests" ("status");

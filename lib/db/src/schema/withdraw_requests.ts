@@ -7,6 +7,7 @@ import {
   integer,
   pgEnum,
   boolean,
+  index,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -24,29 +25,36 @@ export const withdrawStatusEnum = pgEnum("withdraw_status", [
   "compensated",
 ]);
 
-export const withdrawRequestsTable = pgTable("withdraw_requests", {
-  id: serial("id").primaryKey(),
-  userId: integer("user_id")
-    .notNull()
-    .references(() => usersTable.id),
-  itemId: integer("item_id")
-    .notNull()
-    .references(() => itemsTable.id),
-  tradeId: integer("trade_id").references(() => tradesTable.id),
-  status: withdrawStatusEnum("status").notNull().default("queued"),
-  tradeUrl: text("trade_url").notNull(),
-  steamTradeOfferId: text("steam_trade_offer_id"),
-  slaDeadlineAt: timestamp("sla_deadline_at").notNull(),
-  slaBreached: boolean("sla_breach").notNull().default(false),
-  compensationAmount: numeric("compensation_amount", {
-    precision: 12,
-    scale: 2,
+export const withdrawRequestsTable = pgTable(
+  "withdraw_requests",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => usersTable.id),
+    itemId: integer("item_id")
+      .notNull()
+      .references(() => itemsTable.id),
+    tradeId: integer("trade_id").references(() => tradesTable.id),
+    status: withdrawStatusEnum("status").notNull().default("queued"),
+    tradeUrl: text("trade_url").notNull(),
+    steamTradeOfferId: text("steam_trade_offer_id"),
+    slaDeadlineAt: timestamp("sla_deadline_at").notNull(),
+    slaBreached: boolean("sla_breach").notNull().default(false),
+    compensationAmount: numeric("compensation_amount", {
+      precision: 12,
+      scale: 2,
+    }),
+    compensationPaidAt: timestamp("compensation_paid_at"),
+    failureReason: text("failure_reason"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    userIdx: index("idx_withdraw_requests_user_id").on(t.userId),
+    statusIdx: index("idx_withdraw_requests_status").on(t.status),
   }),
-  compensationPaidAt: timestamp("compensation_paid_at"),
-  failureReason: text("failure_reason"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+);
 
 export const insertWithdrawRequestSchema = createInsertSchema(
   withdrawRequestsTable,

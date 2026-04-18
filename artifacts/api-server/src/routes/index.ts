@@ -8,6 +8,7 @@ router.get("/", (_req, res) => {
     service: "api",
     health: "/healthz",
     api: "/v1",
+    favicon: "/favicon.svg",
   });
 });
 

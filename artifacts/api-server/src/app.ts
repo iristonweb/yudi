@@ -47,6 +47,7 @@ app.get("/", (_req, res) => {
     service: "yudi-api",
     health: "/api/healthz",
     api: "/api/v1",
+    favicon: "/favicon.svg",
   });
 });
 

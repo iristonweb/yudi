@@ -3,9 +3,20 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./custom-fetch": "./src/custom-fetch.ts"
+    ".": {
+      "workspace": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./custom-fetch": {
+      "workspace": "./src/custom-fetch.ts",
+      "types": "./dist/custom-fetch.d.ts",
+      "import": "./dist/custom-fetch.js",
+      "default": "./dist/custom-fetch.js"
+    }
   },
   "dependencies": {
     "@tanstack/react-query": "catalog:"

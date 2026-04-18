@@ -4,7 +4,9 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { mockupPreviewPlugin } from "./mockupPreviewPlugin";
 
-const rawPort = process.env.PORT;
+const isViteBuild = process.argv.includes("build");
+
+const rawPort = process.env.PORT ?? (isViteBuild ? "5173" : undefined);
 
 if (!rawPort) {
   throw new Error(
@@ -18,7 +20,7 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-const basePath = process.env.BASE_PATH;
+const basePath = process.env.BASE_PATH ?? (isViteBuild ? "/" : undefined);
 
 if (!basePath) {
   throw new Error(

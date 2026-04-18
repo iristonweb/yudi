@@ -1,9 +1,9 @@
 import { Router } from "express";
-import { pricingService } from "../../modules/pricing/transparent-calculator.service";
+import { pricingService } from "../../modules/pricing/transparent-calculator.service.js";
 import { db } from "@workspace/db";
 import { priceAuditLogsTable } from "@workspace/db/schema";
 import { desc, eq, count } from "drizzle-orm";
-import { defaultRateLimit } from "../../middleware/rate-limit";
+import { defaultRateLimit } from "../../middleware/rate-limit.js";
 
 const router = Router();
 

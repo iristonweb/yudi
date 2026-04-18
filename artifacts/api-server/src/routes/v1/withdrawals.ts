@@ -1,11 +1,11 @@
 import { Router } from "express";
-import { withdrawalService } from "../../modules/withdrawals/withdrawal.service";
+import { withdrawalService } from "../../modules/withdrawals/withdrawal.service.js";
 import { db } from "@workspace/db";
 import { withdrawRequestsTable } from "@workspace/db/schema";
 import { eq, desc, count } from "drizzle-orm";
-import { requireAuth } from "../../middleware/auth";
-import { strictRateLimit } from "../../middleware/rate-limit";
-import { NotFoundError, ForbiddenError } from "../../core/errors";
+import { requireAuth } from "../../middleware/auth.js";
+import { strictRateLimit } from "../../middleware/rate-limit.js";
+import { NotFoundError, ForbiddenError } from "../../core/errors.js";
 
 const router = Router();
 

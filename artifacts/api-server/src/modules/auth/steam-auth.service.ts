@@ -1,8 +1,8 @@
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
-import { signToken } from "../../lib/jwt";
-import { logger } from "../../lib/logger";
+import { signToken } from "../../lib/jwt.js";
+import { logger } from "../../lib/logger.js";
 
 export interface SteamOpenIdParams {
   mode?: string;

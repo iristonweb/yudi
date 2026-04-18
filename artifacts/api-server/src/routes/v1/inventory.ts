@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { requireAuth } from "../../middleware/auth";
-import { defaultRateLimit } from "../../middleware/rate-limit";
+import { requireAuth } from "../../middleware/auth.js";
+import { defaultRateLimit } from "../../middleware/rate-limit.js";
 
 const router = Router();
 

@@ -1,8 +1,8 @@
 import { db } from "@workspace/db";
 import { withdrawRequestsTable, itemsTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
-import { NotFoundError, AppError } from "../../core/errors";
-import { logger } from "../../lib/logger";
+import { NotFoundError, AppError } from "../../core/errors.js";
+import { logger } from "../../lib/logger.js";
 
 export interface CreateWithdrawalInput {
   userId: number;

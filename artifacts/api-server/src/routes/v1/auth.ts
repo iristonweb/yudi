@@ -1,11 +1,11 @@
 import { Router } from "express";
-import { steamAuthService } from "../../modules/auth/steam-auth.service";
-import { requireAuth } from "../../middleware/auth";
-import { strictRateLimit } from "../../middleware/rate-limit";
+import { steamAuthService } from "../../modules/auth/steam-auth.service.js";
+import { requireAuth } from "../../middleware/auth.js";
+import { strictRateLimit } from "../../middleware/rate-limit.js";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
-import { NotFoundError } from "../../core/errors";
+import { NotFoundError } from "../../core/errors.js";
 
 const router = Router();
 

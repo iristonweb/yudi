@@ -2,8 +2,8 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
-import { requireAuth } from "../../middleware/auth";
-import { NotFoundError, ForbiddenError } from "../../core/errors";
+import { requireAuth } from "../../middleware/auth.js";
+import { NotFoundError, ForbiddenError } from "../../core/errors.js";
 
 const router = Router();
 

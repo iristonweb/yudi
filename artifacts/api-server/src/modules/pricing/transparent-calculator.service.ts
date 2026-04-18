@@ -1,6 +1,6 @@
 import { db } from "@workspace/db";
 import { priceAuditLogsTable } from "@workspace/db/schema";
-import { logger } from "../../lib/logger";
+import { logger } from "../../lib/logger.js";
 
 export interface PriceInput {
   marketHashName: string;

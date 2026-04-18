@@ -2,8 +2,8 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { itemsTable } from "@workspace/db/schema";
 import { and, eq, ilike } from "drizzle-orm";
-import { pricingService } from "../../modules/pricing/transparent-calculator.service";
-import { NotFoundError } from "../../core/errors";
+import { pricingService } from "../../modules/pricing/transparent-calculator.service.js";
+import { NotFoundError } from "../../core/errors.js";
 
 const router = Router();
 

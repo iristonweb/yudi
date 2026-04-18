@@ -1,9 +1,9 @@
 import { db } from "@workspace/db";
 import { tradesTable, itemsTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
-import { pricingService } from "../pricing/transparent-calculator.service";
-import { ConflictError, NotFoundError, AppError } from "../../core/errors";
-import { logger } from "../../lib/logger";
+import { pricingService } from "../pricing/transparent-calculator.service.js";
+import { ConflictError, NotFoundError, AppError } from "../../core/errors.js";
+import { logger } from "../../lib/logger.js";
 
 export interface CreateTradeInput {
   buyerId: number;

@@ -1,6 +1,6 @@
 import { type Request, type Response, type NextFunction } from "express";
-import { UnauthorizedError } from "../core/errors";
-import { verifyToken, type JwtPayload } from "../lib/jwt";
+import { UnauthorizedError } from "../core/errors.js";
+import { verifyToken, type JwtPayload } from "../lib/jwt.js";
 
 declare global {
   namespace Express {

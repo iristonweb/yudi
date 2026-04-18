@@ -6,8 +6,8 @@ const router: IRouter = Router();
 router.get("/", (_req, res) => {
   res.json({
     service: "api",
-    health: "/healthz",
-    api: "/v1",
+    health: "/api/healthz",
+    api: "/api/v1",
     favicon: "/favicon.svg",
   });
 });

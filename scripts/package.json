@@ -6,6 +6,7 @@
   "scripts": {
     "hello": "tsx ./src/hello.ts",
     "seed:items": "tsx ./src/seed-marketplace-items.ts",
+    "check-db": "tsx ./src/check-db-tables.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

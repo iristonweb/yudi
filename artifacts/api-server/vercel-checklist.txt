@@ -13,6 +13,7 @@ Vercel project (monorepo)
    - Copy Production DATABASE_URL into repo-root .env.vercel (gitignored), or replace DATABASE_URL in .env
    - From monorepo root: pnpm db:push
    (drizzle.config.cjs loads .env then overrides with .env.vercel if present.)
+   Sanity check: from monorepo root, `pnpm db:check` — must print OK for users+items.
 
 3) Settings -> Environment Variables
    Enable "Automatically expose System Environment Variables" when possible.

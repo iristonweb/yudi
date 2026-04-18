@@ -17,7 +17,26 @@ export function errorHandler(
     return;
   }
 
-  logger.error({ err, url: req.url, method: req.method }, "Unhandled error");
+  const cause =
+    err &&
+    typeof err === "object" &&
+    "cause" in err &&
+    (err as Error & { cause?: unknown }).cause;
+  const causePayload =
+    cause instanceof Error
+      ? {
+          message: cause.message,
+          name: cause.name,
+          ...("code" in cause &&
+          typeof (cause as NodeJS.ErrnoException).code === "string"
+            ? { code: (cause as NodeJS.ErrnoException).code }
+            : {}),
+        }
+      : cause;
+  logger.error(
+    { err, cause: causePayload, url: req.url, method: req.method },
+    "Unhandled error",
+  );
 
   res.status(500).json({
     error: "Internal server error",

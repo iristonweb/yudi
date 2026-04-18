@@ -20,8 +20,8 @@
   },
   "scripts": {
     "verify-dist": "node ./scripts/verify-esm-dist.mjs",
-    "push": "drizzle-kit push --config ./drizzle.config.ts",
-    "push-force": "drizzle-kit push --force --config ./drizzle.config.ts"
+    "push": "pnpm exec tsc -b . && drizzle-kit push --config ./drizzle.config.cjs",
+    "push-force": "pnpm exec tsc -b . && drizzle-kit push --force --config ./drizzle.config.cjs"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",

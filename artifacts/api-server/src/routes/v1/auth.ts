@@ -24,6 +24,30 @@ function getFrontendBaseUrl(): string {
 }
 
 /** Express may surface duplicate query keys as string[]. */
+/** Postgres / pg / network errors from findOrCreateUser — surface a clearer UI code. */
+function isLikelyDatabaseError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as Record<string, unknown>;
+  const code = e.code;
+  if (typeof code === "string") {
+    if (/^[0-9A-Z]{5}$/.test(code)) return true;
+    if (
+      ["ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "ECONNRESET"].includes(code)
+    ) {
+      return true;
+    }
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  if (
+    /ssl|certificate|self-signed|TLS|ECONNREFUSED|timeout|connection terminated|password authentication failed/i.test(
+      msg,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function firstQueryString(query: Request["query"], key: string): string | undefined {
   const raw = query[key];
   if (raw === undefined) return undefined;
@@ -140,18 +164,27 @@ router.get("/steam/callback", strictRateLimit, (req, res, next) => {
 
       safeSteamAuthRedirectSuccess(res, next, token);
     } catch (err) {
+      const redirectCode = isLikelyDatabaseError(err)
+        ? "DATABASE_ERROR"
+        : "CALLBACK_FAILED";
       try {
         logger.error(
           {
             message: err instanceof Error ? err.message : String(err),
             name: err instanceof Error ? err.name : undefined,
+            ...(err &&
+            typeof err === "object" &&
+            "code" in err &&
+            (err as { code?: unknown }).code !== undefined
+              ? { code: String((err as { code: unknown }).code) }
+              : {}),
           },
           "Steam callback failed",
         );
       } catch {
         // avoid throwing from logger (would bypass redirect and yield 500)
       }
-      safeSteamAuthRedirectError(res, next, "CALLBACK_FAILED", err);
+      safeSteamAuthRedirectError(res, next, redirectCode, err);
     }
   })().catch(next);
 });

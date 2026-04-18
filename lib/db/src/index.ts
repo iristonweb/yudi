@@ -11,33 +11,49 @@ type Db = NodePgDatabase<typeof schema>;
 let poolInstance: pg.Pool | undefined;
 let dbInstance: Db | undefined;
 
+function isLocalPostgresHost(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1"
+  );
+}
+
 /** TLS for hosted Postgres (Neon, Supabase, etc.) on serverless — pg does not always infer from URL alone. */
 function poolConfigFromConnectionString(url: string): PoolConfig {
   const config: PoolConfig = { connectionString: url };
   if (process.env["DATABASE_SSL_REJECT_UNAUTHORIZED"] === "false") {
     config.ssl = { rejectUnauthorized: false };
-    return config;
+  } else {
+    try {
+      const u = new URL(url);
+      const mode = u.searchParams.get("sslmode");
+      if (
+        mode === "require" ||
+        mode === "verify-full" ||
+        mode === "verify-ca"
+      ) {
+        config.ssl = { rejectUnauthorized: true };
+      } else if (mode === "disable") {
+        /* leave ssl unset */
+      } else if (
+        /\.neon\.tech$/i.test(u.hostname) ||
+        /supabase\.co$/i.test(u.hostname) ||
+        /\.pooler\.supabase\.com$/i.test(u.hostname) ||
+        /\.postgres\.vercel-storage\.com$/i.test(u.hostname)
+      ) {
+        config.ssl = { rejectUnauthorized: true };
+      } else if (!isLocalPostgresHost(u.hostname)) {
+        /** Remote DB without explicit sslmode — require TLS (common for Vercel/Neon/Render). */
+        config.ssl = { rejectUnauthorized: true };
+      }
+    } catch {
+      // ignore invalid URL
+    }
   }
-  try {
-    const u = new URL(url);
-    const mode = u.searchParams.get("sslmode");
-    if (
-      mode === "require" ||
-      mode === "verify-full" ||
-      mode === "verify-ca"
-    ) {
-      config.ssl = { rejectUnauthorized: true };
-      return config;
-    }
-    if (
-      /\.neon\.tech$/i.test(u.hostname) ||
-      /supabase\.co$/i.test(u.hostname) ||
-      /\.pooler\.supabase\.com$/i.test(u.hostname)
-    ) {
-      config.ssl = { rejectUnauthorized: true };
-    }
-  } catch {
-    // ignore invalid URL
+  if (process.env["VERCEL"] === "1") {
+    config.max = 1;
+    config.connectionTimeoutMillis = 15_000;
   }
   return config;
 }

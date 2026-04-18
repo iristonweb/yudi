@@ -23,6 +23,8 @@ export default function Auth() {
       const messages: Record<string, string> = {
         DB_NOT_CONFIGURED:
           "Sign-in service is not fully configured. Please try again later.",
+        DATABASE_ERROR:
+          "Could not reach the database. Check API env (DATABASE_URL, SSL) and that migrations were applied.",
         CALLBACK_FAILED: "Login could not be completed. Please try again.",
         AUTH_FAILED: "Steam authentication failed. Please try again.",
       };

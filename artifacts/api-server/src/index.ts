@@ -1,9 +1,10 @@
 import "./load-env";
 import app from "./app";
 import { logger } from "./lib/logger";
+import { isVercelRuntime } from "./runtime";
 
 // Vercel: default export is the Express app (see Express on Vercel). Local/Docker: `node dist/index.mjs`.
-if (!process.env["VERCEL"]) {
+if (!isVercelRuntime()) {
   const rawPort = process.env["PORT"];
 
   if (!rawPort) {

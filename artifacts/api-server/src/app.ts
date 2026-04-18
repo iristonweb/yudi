@@ -5,11 +5,12 @@ import { pinoHttp } from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { errorHandler } from "./core/error-handler";
+import { isVercelRuntime } from "./runtime";
 
 const app: Express = express();
 
 // pino-http can break some serverless runtimes (worker threads); skip on Vercel.
-if (!process.env["VERCEL"]) {
+if (!isVercelRuntime()) {
   app.use(
     pinoHttp({
       logger,

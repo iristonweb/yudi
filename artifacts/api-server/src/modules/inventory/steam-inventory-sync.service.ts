@@ -45,6 +45,34 @@ interface FetchHttpResponse {
   json(): Promise<unknown>;
 }
 
+interface SyncDiagnostics {
+  pagesFetched: number;
+  totalInventoryCount: number;
+  totalAssets: number;
+  totalDescriptions: number;
+  normalizedItems: number;
+  assetsMissingDescription: number;
+  skippedMissingMarketHash: number;
+}
+
+interface FetchSteamInventoryResult {
+  items: NormalizedInventoryItem[];
+  diagnostics: SyncDiagnostics;
+}
+
+interface SyncTrustDecision {
+  trusted: boolean;
+  reason: string | null;
+}
+
+interface UpsertSummary {
+  inserted: number;
+  updated: number;
+  restored: number;
+  withdrawn: number;
+  skippedWithdrawn: number;
+}
+
 type ItemCondition =
   | "factory_new"
   | "minimal_wear"
@@ -131,6 +159,30 @@ function normalizeInventoryItem(
   };
 }
 
+function decideSyncTrust(diagnostics: SyncDiagnostics): SyncTrustDecision {
+  if (diagnostics.pagesFetched === 0) {
+    return { trusted: false, reason: "steam-response-empty" };
+  }
+
+  const rawEmpty =
+    diagnostics.totalAssets === 0 &&
+    diagnostics.totalDescriptions === 0 &&
+    diagnostics.totalInventoryCount === 0;
+  if (rawEmpty) {
+    return { trusted: true, reason: null };
+  }
+
+  if (diagnostics.totalInventoryCount > 0 && diagnostics.totalAssets === 0) {
+    return { trusted: false, reason: "inventory-count-without-assets" };
+  }
+
+  if (diagnostics.totalAssets > 0 && diagnostics.normalizedItems === 0) {
+    return { trusted: false, reason: "all-assets-filtered-out" };
+  }
+
+  return { trusted: true, reason: null };
+}
+
 class SteamInventorySyncService {
   private readonly cache = new Map<
     string,
@@ -158,8 +210,37 @@ class SteamInventorySyncService {
       };
     }
 
-    const items = await this.fetchSteamInventory(input.steamId);
-    await this.upsertItems(input.userId, items);
+    const { items, diagnostics } = await this.fetchSteamInventory(input.steamId);
+    const trustDecision = decideSyncTrust(diagnostics);
+    const upsertSummary = await this.upsertItems(input.userId, items, {
+      allowWithdraw: trustDecision.trusted,
+    });
+
+    if (!trustDecision.trusted) {
+      logger.warn(
+        {
+          steamId: input.steamId,
+          userId: input.userId,
+          reason: trustDecision.reason,
+          diagnostics,
+          upsertSummary,
+        },
+        "Steam inventory sync marked suspicious; skipped withdrawn transition",
+      );
+    }
+
+    logger.info(
+      {
+        steamId: input.steamId,
+        userId: input.userId,
+        refresh,
+        trustedSync: trustDecision.trusted,
+        trustReason: trustDecision.reason,
+        diagnostics,
+        upsertSummary,
+      },
+      "Steam inventory sync completed",
+    );
 
     const cachedAt = new Date().toISOString();
     this.cache.set(input.steamId, {
@@ -178,7 +259,7 @@ class SteamInventorySyncService {
 
   private async fetchSteamInventory(
     steamId: string,
-  ): Promise<NormalizedInventoryItem[]> {
+  ): Promise<FetchSteamInventoryResult> {
     const appId = process.env.STEAM_INVENTORY_APP_ID?.trim() || DEFAULT_APP_ID;
     const contextId =
       process.env.STEAM_INVENTORY_CONTEXT_ID?.trim() || DEFAULT_CONTEXT_ID;
@@ -192,6 +273,12 @@ class SteamInventorySyncService {
 
     const items: NormalizedInventoryItem[] = [];
     let startAssetId: string | undefined;
+    let pagesFetched = 0;
+    let totalAssets = 0;
+    let totalDescriptions = 0;
+    let assetsMissingDescription = 0;
+    let skippedMissingMarketHash = 0;
+    let totalInventoryCount = 0;
     let guard = 0;
 
     do {
@@ -208,6 +295,10 @@ class SteamInventorySyncService {
         count,
         startAssetId,
       });
+      pagesFetched += 1;
+      totalAssets += payload.assets?.length ?? 0;
+      totalDescriptions += payload.descriptions?.length ?? 0;
+      totalInventoryCount = Math.max(totalInventoryCount, payload.total_inventory_count ?? 0);
 
       const descriptions = new Map<string, SteamInventoryDescription>();
       for (const desc of payload.descriptions ?? []) {
@@ -216,16 +307,34 @@ class SteamInventorySyncService {
 
       for (const asset of payload.assets ?? []) {
         const desc = descriptions.get(`${asset.classid}_${asset.instanceid}`);
+        if (!desc) {
+          assetsMissingDescription += 1;
+        }
         const normalized = normalizeInventoryItem(steamId, asset, desc);
         if (normalized) {
           items.push(normalized);
+          continue;
+        }
+        if (desc && !desc.market_hash_name?.trim()) {
+          skippedMissingMarketHash += 1;
         }
       }
 
       startAssetId = payload.last_assetid;
     } while (startAssetId);
 
-    return items;
+    return {
+      items,
+      diagnostics: {
+        pagesFetched,
+        totalInventoryCount,
+        totalAssets,
+        totalDescriptions,
+        normalizedItems: items.length,
+        assetsMissingDescription,
+        skippedMissingMarketHash,
+      },
+    };
   }
 
   private async fetchInventoryPage(input: {
@@ -290,12 +399,20 @@ class SteamInventorySyncService {
   private async upsertItems(
     userId: number,
     latestItems: NormalizedInventoryItem[],
-  ): Promise<void> {
+    options: { allowWithdraw: boolean },
+  ): Promise<UpsertSummary> {
     const existingItems = await db.query.itemsTable.findMany({
       where: eq(itemsTable.ownerId, userId),
     });
     const byAsset = new Map(existingItems.map((item) => [item.assetId, item]));
     const seenAssetIds = new Set<string>();
+    const summary: UpsertSummary = {
+      inserted: 0,
+      updated: 0,
+      restored: 0,
+      withdrawn: 0,
+      skippedWithdrawn: 0,
+    };
 
     await db.transaction(async (tx) => {
       for (const item of latestItems) {
@@ -305,6 +422,9 @@ class SteamInventorySyncService {
         if (existing) {
           const nextStatus =
             existing.status === "withdrawn" ? ("available" as const) : existing.status;
+          if (existing.status === "withdrawn") {
+            summary.restored += 1;
+          }
           await tx
             .update(itemsTable)
             .set({
@@ -322,6 +442,7 @@ class SteamInventorySyncService {
             .where(
               and(eq(itemsTable.ownerId, userId), eq(itemsTable.assetId, item.assetId)),
             );
+          summary.updated += 1;
           continue;
         }
 
@@ -338,19 +459,26 @@ class SteamInventorySyncService {
           isSouvenir: item.isSouvenir,
           status: "available",
         });
+        summary.inserted += 1;
       }
 
       for (const item of existingItems) {
         if (seenAssetIds.has(item.assetId)) continue;
         if (item.status === "withdrawn") continue;
         if (item.status !== "available") continue;
+        if (!options.allowWithdraw) {
+          summary.skippedWithdrawn += 1;
+          continue;
+        }
 
         await tx
           .update(itemsTable)
           .set({ status: "withdrawn", updatedAt: new Date() })
           .where(and(eq(itemsTable.ownerId, userId), eq(itemsTable.assetId, item.assetId)));
+        summary.withdrawn += 1;
       }
     });
+    return summary;
   }
 }
 

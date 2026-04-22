@@ -39,6 +39,12 @@ interface SteamInventoryResponse {
   last_assetid?: string;
 }
 
+/** Explicit fetch response contract to avoid `Response` type collisions in build env. */
+interface FetchHttpResponse {
+  readonly status: number;
+  json(): Promise<unknown>;
+}
+
 type ItemCondition =
   | "factory_new"
   | "minimal_wear"
@@ -241,10 +247,10 @@ class SteamInventorySyncService {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
-      const response = await globalThis.fetch(url, {
+      const response = (await globalThis.fetch(url, {
         method: "GET",
         signal: controller.signal,
-      });
+      })) as FetchHttpResponse;
 
       if (response.status >= 400) {
         throw new AppError(

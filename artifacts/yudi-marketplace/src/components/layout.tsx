@@ -49,11 +49,11 @@ export default function Layout({ children }: LayoutProps) {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col relative">
-      <div className="pointer-events-none absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_20%_10%,rgba(72,146,255,0.14),transparent_35%),radial-gradient(circle_at_80%_20%,rgba(250,204,21,0.08),transparent_30%)]" />
-      <header className="border-b border-border/80 bg-background/90 backdrop-blur sticky top-0 z-50">
+    <div className="kinetic-shell min-h-screen bg-background text-foreground flex flex-col relative">
+      <div className="pointer-events-none absolute inset-0 opacity-50 bg-[radial-gradient(circle_at_17%_8%,rgba(76,155,255,0.2),transparent_28%),radial-gradient(circle_at_88%_9%,rgba(255,186,70,0.15),transparent_24%)]" />
+      <header className="border-b border-primary/20 bg-background/88 backdrop-blur sticky top-0 z-50 scanline-overlay">
         {hasAuthServiceIssue && (
-          <div className="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-center text-xs text-destructive font-mono">
+          <div className="border-b border-destructive/35 bg-destructive/15 px-4 py-2 text-center text-xs text-destructive font-mono">
             Auth service is temporarily unavailable. You may browse the marketplace,
             but profile actions can fail until the backend recovers.
           </div>
@@ -93,21 +93,21 @@ export default function Layout({ children }: LayoutProps) {
               </Sheet>
               <Link href="/">
                 <span className="font-bold text-lg tracking-tight font-sans text-foreground inline-flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-primary shadow-[0_0_20px_hsl(var(--primary)/0.7)]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-primary status-pulse" />
                   YUDI
-                  <span className="text-primary">.</span>
+                  <span className="text-primary">ARENA</span>
                 </span>
               </Link>
             </div>
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden md:flex items-center gap-1 bg-card/30 rounded-xl border border-border/70 p-1">
               {navLinks.map(({ href, label }) => (
                 <Link
                   key={href}
                   href={href}
-                  className={`px-3 py-1.5 rounded text-sm font-mono transition-colors ${
+                  className={`px-3 py-1.5 rounded-md text-sm font-mono transition-all ${
                     location === href
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "bg-primary/20 text-primary hud-outline"
+                      : "text-muted-foreground hover:text-foreground hover:bg-background/70"
                   }`}
                 >
                   {label}
@@ -117,10 +117,16 @@ export default function Layout({ children }: LayoutProps) {
           </div>
 
           <div className="flex items-center gap-3">
+            <div className="hidden lg:flex items-center gap-2 text-[11px] font-mono text-muted-foreground uppercase tracking-wider">
+              <span className="px-2 py-1 rounded border border-primary/30 text-primary bg-primary/10">
+                Live
+              </span>
+              <span className="px-2 py-1 rounded border border-border bg-card/50">CS2</span>
+            </div>
             {user ? (
               <div className="flex items-center gap-3">
                 <Link href="/profile">
-                  <div className="flex items-center gap-2 text-sm font-mono hover:text-primary transition-colors cursor-pointer rounded-md px-2 py-1 border border-transparent hover:border-primary/30">
+                  <div className="flex items-center gap-2 text-sm font-mono hover:text-primary transition-colors cursor-pointer rounded-md px-2 py-1 border border-border/60 hover:border-primary/30 bg-card/40">
                     {user.avatarUrl && (
                       <img
                         src={user.avatarUrl}
@@ -138,7 +144,7 @@ export default function Layout({ children }: LayoutProps) {
                   type="button"
                   onClick={handleLogout}
                   disabled={logout.isPending}
-                  className="text-xs font-mono text-muted-foreground hover:text-destructive transition-colors"
+                  className="text-xs font-mono text-muted-foreground hover:text-destructive transition-colors border border-border/60 rounded px-2 py-1 hover:border-destructive/40"
                 >
                   {logout.isPending ? "Logging out..." : "Logout"}
                 </button>
@@ -147,7 +153,7 @@ export default function Layout({ children }: LayoutProps) {
               <Link href="/auth">
                 <button
                   type="button"
-                  className="text-sm font-mono bg-primary text-primary-foreground px-3 py-1.5 rounded-md hover:opacity-90 transition-opacity shadow-[0_0_24px_hsl(var(--primary)/0.35)]"
+                  className="text-sm font-mono bg-primary text-primary-foreground px-3 py-1.5 rounded-md cta-glow"
                 >
                   Connect Steam
                 </button>
@@ -157,11 +163,11 @@ export default function Layout({ children }: LayoutProps) {
         </div>
       </header>
 
-      <main className="flex-1 container mx-auto px-4 py-8 relative z-10">{children}</main>
+      <main className="flex-1 container mx-auto px-4 py-8 relative z-10 reveal-rise">{children}</main>
 
-      <footer className="border-t border-border/80 py-5 text-center bg-background/80 backdrop-blur">
+      <footer className="border-t border-primary/20 py-5 text-center bg-background/80 backdrop-blur scanline-overlay">
         <p className="text-xs font-mono text-muted-foreground">
-          YUDI Marketplace — Transparent CS2 Skin Trading
+          YUDI ARENA // High-velocity CS2 Skin Trading Interface
         </p>
       </footer>
     </div>

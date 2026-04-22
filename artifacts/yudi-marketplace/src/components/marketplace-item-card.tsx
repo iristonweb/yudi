@@ -1,5 +1,6 @@
 import { Link } from "wouter";
 import type { MarketplaceItem } from "@workspace/api-client-react";
+import { motion } from "framer-motion";
 import { splitMarketHashName } from "@/lib/market-hash";
 
 const CDN_BASE = "https://community.cloudflare.steamstatic.com/economy/image";
@@ -38,18 +39,21 @@ export default function MarketplaceItemCard({
     tradeDisplay === "p2p" ? priceP2p : tradeDisplay === "bot" ? priceBot : priceBot;
 
   return (
-    <div
-      className="market-card group rounded-2xl border border-border/80 overflow-hidden"
+    <motion.div
+      whileHover={{ y: -4, rotateX: 2, rotateY: -2 }}
+      transition={{ duration: 0.2 }}
+      className="market-card group rounded-2xl border border-border/80 overflow-hidden scanline-overlay"
       data-testid={`item-card-${item.id}`}
     >
       <Link href={`/items/${item.id}`}>
         <div className="relative aspect-[4/3] flex items-center justify-center p-6 cursor-pointer overflow-hidden">
-          <div className="absolute inset-0 market-card-glow opacity-50 group-hover:opacity-90 transition-opacity" />
+          <div className="absolute inset-0 market-card-glow opacity-60 group-hover:opacity-100 transition-opacity" />
+          <div className="absolute inset-0 bg-gradient-to-t from-background/40 via-transparent to-primary/10 opacity-70" />
           {img ? (
             <img
               src={img}
               alt={item.marketHashName}
-              className="relative z-10 w-44 h-44 object-contain group-hover:scale-110 transition-transform duration-300 drop-shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+              className="relative z-10 w-44 h-44 object-contain group-hover:scale-110 transition-transform duration-300 drop-shadow-[0_10px_30px_rgba(0,0,0,0.5)] float-tilt"
               onError={(e) => {
                 (e.target as HTMLImageElement).style.display = "none";
               }}
@@ -81,8 +85,8 @@ export default function MarketplaceItemCard({
             {[subtitle, wear].filter(Boolean).join(" · ")}
           </p>
         </div>
-        <div className="flex items-center justify-between pt-1 gap-2">
-          <div className="font-mono font-bold text-primary text-sm">
+          <div className="flex items-center justify-between pt-1 gap-2">
+            <div className="font-mono font-bold text-primary text-sm">
             {tradeDisplay === "all" ? (
               <span>
                 ${priceBot.toFixed(2)}{" "}
@@ -96,13 +100,13 @@ export default function MarketplaceItemCard({
           </div>
           <button
             type="button"
-            className="text-xs font-mono bg-primary/15 text-primary px-3 py-1.5 rounded-md border border-primary/25 hover:bg-primary hover:text-primary-foreground transition-colors shrink-0"
+              className="text-xs font-mono bg-primary/15 text-primary px-3 py-1.5 rounded-md border border-primary/25 hover:bg-primary hover:text-primary-foreground transition-colors shrink-0 cta-glow"
             onClick={() => onBuy(item)}
           >
             Buy
           </button>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }

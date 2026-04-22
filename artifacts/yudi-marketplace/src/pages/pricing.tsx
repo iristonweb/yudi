@@ -7,6 +7,7 @@ import {
   type PriceBreakdown,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { motion } from "framer-motion";
 import Layout from "@/components/layout";
 import { QueryErrorState } from "@/components/query-state";
 
@@ -58,15 +59,19 @@ export default function Pricing() {
   return (
     <Layout>
       <div className="max-w-3xl mx-auto space-y-8">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">Transparent Pricing</h1>
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="hud-panel p-5 scanline-overlay"
+        >
+          <h1 className="text-xl font-bold tracking-tight">Transparent Pricing Engine</h1>
           <p className="text-sm text-muted-foreground font-mono mt-1">
             Каждая цена рассчитывается по детерминированной формуле — без скрытых сборов
           </p>
-        </div>
+        </motion.div>
 
         {/* Formula explanation */}
-        <div className="bg-card border border-border rounded-lg p-5 space-y-4">
+        <div className="hud-panel p-5 space-y-4">
           <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Pricing Formula</h2>
           <div className="font-mono text-sm bg-background/50 rounded border border-border p-3">
             <span className="text-foreground">final_price</span>
@@ -112,7 +117,7 @@ export default function Pricing() {
         </div>
 
         {comparePreview && parseFloat(basePrice) > 0 && (
-          <div className="bg-card border border-border rounded-lg p-5 space-y-3">
+          <div className="hud-panel p-5 space-y-3">
             <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
               Быстрое сравнение для ${parseFloat(basePrice).toFixed(2)} (API)
             </h2>
@@ -140,7 +145,7 @@ export default function Pricing() {
         )}
 
         {/* Calculator */}
-        <div className="bg-card border border-border rounded-lg p-5 space-y-4">
+        <div className="hud-panel p-5 space-y-4">
           <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Калькулятор цены</h2>
 
           <div className="space-y-3">
@@ -198,7 +203,7 @@ export default function Pricing() {
               type="button"
               onClick={() => void handleCalculate()}
               disabled={calculating || !marketHashName || !basePrice}
-              className="w-full bg-primary text-primary-foreground py-2 rounded font-mono text-sm hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="w-full bg-primary text-primary-foreground py-2 rounded font-mono text-sm cta-glow disabled:opacity-50"
               data-testid="calculate-price-btn"
             >
               {calculating ? "Calculating..." : "Calculate Price"}
@@ -243,7 +248,7 @@ export default function Pricing() {
         )}
 
         {!isAuditError && auditLogs && auditLogs.logs.length > 0 && (
-          <div className="bg-card border border-border rounded-lg p-5 space-y-4">
+          <div className="hud-panel p-5 space-y-4">
             <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
               Audit Log (последние расчёты)
             </h2>

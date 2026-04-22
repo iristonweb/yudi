@@ -8,6 +8,7 @@ import Layout from "@/components/layout";
 import { hasStoredAuthToken } from "@/lib/auth";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
+import { motion } from "framer-motion";
 
 const KYC_COLORS: Record<string, string> = {
   none: "text-muted-foreground bg-muted/20 border-border",
@@ -127,9 +128,15 @@ export default function Profile() {
   return (
     <Layout>
       <div className="max-w-3xl mx-auto space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight">Profile</h1>
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="hud-panel p-5"
+        >
+          <h1 className="text-2xl font-bold tracking-tight">Operator Profile</h1>
+        </motion.div>
 
-        <div className="market-panel p-6 space-y-5">
+        <div className="market-panel p-6 space-y-5 scanline-overlay">
           <div className="flex items-center gap-4">
             {user.avatarUrl && (
               <img
@@ -217,7 +224,7 @@ export default function Profile() {
             <button
               onClick={handleSave}
               disabled={updateMutation.isPending}
-              className="w-full bg-primary text-primary-foreground py-2 rounded-md font-mono text-sm hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="w-full bg-primary text-primary-foreground py-2 rounded-md font-mono text-sm cta-glow disabled:opacity-50"
               data-testid="save-profile-btn"
             >
               {saved ? "Saved!" : updateMutation.isPending ? "Saving..." : "Save Changes"}

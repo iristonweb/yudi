@@ -2,6 +2,7 @@ import { useParams } from "wouter";
 import { useGetTradeById } from "@workspace/api-client-react";
 import Layout from "@/components/layout";
 import { Link } from "wouter";
+import { motion } from "framer-motion";
 import { QueryErrorState } from "@/components/query-state";
 
 const HAPPY_PATH = [
@@ -99,7 +100,11 @@ export default function TradeDetail() {
           <span className="text-xs font-mono">#{trade.id}</span>
         </div>
 
-        <div className="bg-card border border-border rounded-lg p-6 space-y-6">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="hud-panel p-6 space-y-6 scanline-overlay"
+        >
           <div className="flex items-start justify-between">
             <div>
               <h1 className="text-xl font-bold">Trade #{trade.id}</h1>
@@ -185,7 +190,7 @@ export default function TradeDetail() {
               </div>
               <div className="border-t border-border pt-2 flex justify-between font-bold text-foreground">
                 <span>Total</span>
-                <span className="text-primary">${trade.totalPrice.toFixed(2)}</span>
+                <span className="text-primary gradient-text">${trade.totalPrice.toFixed(2)}</span>
               </div>
             </div>
           </div>
@@ -228,7 +233,7 @@ export default function TradeDetail() {
               </div>
             )}
           </div>
-        </div>
+        </motion.div>
       </div>
     </Layout>
   );

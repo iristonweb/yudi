@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
+import { motion } from "framer-motion";
 import {
   ApiError,
   getGetMeQueryKey,
@@ -53,10 +54,14 @@ export default function Auth() {
   return (
     <Layout>
       <div className="max-w-lg mx-auto mt-12">
-        <div className="market-panel p-8 space-y-6 relative overflow-hidden">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="market-panel p-8 space-y-6 relative overflow-hidden scanline-overlay"
+        >
           <div className="absolute inset-0 hero-overlay opacity-40 pointer-events-none" />
           <div className="text-center space-y-2">
-            <h1 className="text-3xl font-bold tracking-tight">Sign In</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Enter Trade Arena</h1>
             <p className="text-sm text-muted-foreground font-mono">
               Connect your Steam account and unlock live inventory sync
             </p>
@@ -83,7 +88,7 @@ export default function Auth() {
             <button
               onClick={handleSteamLogin}
               disabled={!steamAuthData?.url}
-              className="w-full flex items-center justify-center gap-3 bg-[#1b2838] hover:bg-[#2a3f5f] text-white border border-[#4c6b8a] px-4 py-3 rounded-md font-medium transition-colors disabled:opacity-50 shadow-[0_0_30px_rgba(27,40,56,0.5)]"
+              className="w-full flex items-center justify-center gap-3 bg-[#1b2838] hover:bg-[#2a3f5f] text-white border border-[#4c6b8a] px-4 py-3 rounded-md font-medium transition-colors disabled:opacity-50 shadow-[0_0_30px_rgba(27,40,56,0.5)] cta-glow"
               data-testid="steam-login-btn"
             >
               <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
@@ -107,7 +112,7 @@ export default function Auth() {
               <li>— Industry standard for CS2 trading</li>
             </ul>
           </div>
-        </div>
+        </motion.div>
       </div>
     </Layout>
   );

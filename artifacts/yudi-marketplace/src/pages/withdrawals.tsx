@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useListWithdrawals } from "@workspace/api-client-react";
+import { motion } from "framer-motion";
 import Layout from "@/components/layout";
 import { QueryErrorState } from "@/components/query-state";
 
@@ -55,22 +56,26 @@ export default function Withdrawals() {
   return (
     <Layout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="hud-panel p-5 flex items-center justify-between scanline-overlay"
+        >
           <div>
-            <h1 className="text-xl font-bold tracking-tight">Withdrawals</h1>
+            <h1 className="text-xl font-bold tracking-tight">Withdrawal Control</h1>
             <p className="text-sm text-muted-foreground font-mono mt-1">
               SLA-tracked requests — 30 min guarantee
             </p>
           </div>
           {data && (
-            <span className="text-sm font-mono text-muted-foreground">
+            <span className="text-sm font-mono text-muted-foreground border border-primary/25 bg-primary/10 px-2 py-1 rounded">
               {data.total} total
             </span>
           )}
-        </div>
+        </motion.div>
 
         {/* SLA explanation banner */}
-        <div className="bg-primary/5 border border-primary/20 rounded-lg p-4 flex items-start gap-4">
+        <div className="hud-panel p-4 flex items-start gap-4">
           <div className="text-xs font-mono text-primary border border-primary/30 rounded px-2 py-1" aria-hidden>
             SLA
           </div>
@@ -101,7 +106,7 @@ export default function Withdrawals() {
         )}
 
         {!isError && data && data.withdrawals.length === 0 && (
-          <div className="bg-card border border-border rounded-lg p-12 text-center">
+          <div className="hud-panel p-12 text-center">
             <p className="text-muted-foreground font-mono text-sm">
               Запросов на вывод пока нет.
             </p>
@@ -113,7 +118,7 @@ export default function Withdrawals() {
             {data.withdrawals.map((w) => (
               <div
                 key={w.id}
-                className="bg-card border border-border rounded-lg p-4"
+                className="hud-panel p-4 hover:border-primary/35 transition-colors"
                 data-testid={`withdrawal-row-${w.id}`}
               >
                 <div className="flex items-center justify-between gap-4">

@@ -1,5 +1,6 @@
 import { useListTrades } from "@workspace/api-client-react";
 import { Link } from "wouter";
+import { motion } from "framer-motion";
 import Layout from "@/components/layout";
 import { QueryErrorState } from "@/components/query-state";
 
@@ -23,19 +24,23 @@ export default function Trades() {
   return (
     <Layout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="hud-panel p-5 flex items-center justify-between scanline-overlay"
+        >
           <div>
-            <h1 className="text-xl font-bold tracking-tight">Trades</h1>
+            <h1 className="text-xl font-bold tracking-tight">Trades Command Center</h1>
             <p className="text-sm text-muted-foreground font-mono mt-1">
-              Your active and past trade orders
+              Track active and historical executions
             </p>
           </div>
           {data && (
-            <span className="text-sm font-mono text-muted-foreground">
+            <span className="text-sm font-mono text-muted-foreground border border-primary/25 bg-primary/10 px-2 py-1 rounded">
               {data.total} total
             </span>
           )}
-        </div>
+        </motion.div>
 
         {isLoading && (
           <div className="space-y-2">
@@ -59,7 +64,7 @@ export default function Trades() {
         )}
 
         {!isError && data && data.trades.length === 0 && (
-          <div className="bg-card border border-border rounded-lg p-12 text-center">
+          <div className="hud-panel p-12 text-center">
             <p className="text-muted-foreground font-mono text-sm">
               No trades yet. Visit the marketplace to start trading.
             </p>
@@ -76,7 +81,7 @@ export default function Trades() {
             {data.trades.map((trade) => (
               <Link key={trade.id} href={`/trades/${trade.id}`}>
                 <div
-                  className="bg-card border border-border rounded-lg p-4 hover:border-primary/30 transition-colors cursor-pointer"
+                  className="hud-panel p-4 hover:border-primary/40 hover:translate-y-[-1px] transition-all cursor-pointer"
                   data-testid={`trade-row-${trade.id}`}
                 >
                   <div className="flex items-center justify-between gap-4">

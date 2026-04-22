@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
+import { motion } from "framer-motion";
 import Layout from "@/components/layout";
 import {
   getSteamInventory,
@@ -16,10 +17,6 @@ import MarketplaceItemCard from "@/components/marketplace-item-card";
 import { hasStoredAuthToken } from "@/lib/auth";
 import { useQueryClient } from "@tanstack/react-query";
 
-const CS2_HEADER =
-  "https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg";
-const CS2_CAPSULE =
-  "https://cdn.cloudflare.steamstatic.com/steam/apps/730/capsule_616x353.jpg";
 const CS2_HERO =
   "https://cdn.cloudflare.steamstatic.com/steam/apps/730/library_hero.jpg";
 
@@ -83,34 +80,52 @@ export default function Home() {
   };
 
   const items = data?.items ?? [];
+  const activityPulse = data?.total ?? 0;
 
   return (
     <Layout>
       <div className="space-y-10">
-        <div className="relative rounded-2xl overflow-hidden border border-border/80 min-h-[320px]">
+        <motion.section
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55 }}
+          className="relative rounded-2xl overflow-hidden border border-primary/25 min-h-[360px] hud-panel"
+        >
           <img
             src={CS2_HERO}
             alt="Counter-Strike 2"
-            className="absolute inset-0 w-full h-full object-cover object-center opacity-30"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-35 scale-105"
           />
           <div className="absolute inset-0 hero-overlay" />
-          <div className="relative p-8 md:p-12 max-w-3xl">
-            <p className="text-xs font-mono text-primary uppercase tracking-[0.25em] mb-3">
-              YUDI Immersive Trade Floor
+          <motion.div
+            animate={{ y: [0, -7, 0] }}
+            transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
+            className="absolute top-6 right-6 hidden xl:flex flex-col gap-2 text-[11px] font-mono"
+          >
+            <span className="px-2 py-1 rounded border border-primary/30 bg-background/80 text-primary">
+              LATENCY OK
+            </span>
+            <span className="px-2 py-1 rounded border border-yellow-400/30 bg-background/80 text-yellow-300">
+              MARKET HOT
+            </span>
+          </motion.div>
+          <div className="relative p-8 md:p-12 max-w-4xl">
+            <p className="text-xs font-mono text-primary uppercase tracking-[0.32em] mb-3">
+              YUDI LIVE TRADE ARENA
             </p>
-            <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 leading-tight">
-              Track every skin.
+            <h1 className="text-4xl md:text-6xl font-bold tracking-tight mb-4 leading-tight">
+              Push faster.
               <br />
-              Own every decision.
+              <span className="gradient-text">Price smarter.</span>
             </h1>
             <p className="text-muted-foreground font-mono text-sm md:text-base max-w-2xl">
-              Real Steam inventory sync, transparent BOT/P2P pricing and a premium
-              marketplace atmosphere designed for collectors, traders and knife hunters.
+              One battlefield for BOT and P2P execution. Real inventory sync,
+              deterministic fees, and aggressive market visibility.
             </p>
             <div className="flex flex-wrap gap-3 mt-7">
               <Link href="/pricing">
-                <button className="text-sm font-mono bg-primary text-primary-foreground px-4 py-2 rounded-md hover:opacity-90 transition-opacity">
-                  Pricing Formula
+                <button className="text-sm font-mono bg-primary text-primary-foreground px-4 py-2 rounded-md cta-glow">
+                  Open Pricing Matrix
                 </button>
               </Link>
               {me ? (
@@ -121,7 +136,7 @@ export default function Home() {
                   }}
                   className="text-sm font-mono border border-primary/40 text-primary px-4 py-2 rounded-md hover:bg-primary/15 transition-colors"
                 >
-                  Refresh Steam Inventory
+                  Sync Steam Inventory
                 </button>
               ) : (
                 <Link href="/auth">
@@ -132,63 +147,41 @@ export default function Home() {
               )}
             </div>
           </div>
-        </div>
+        </motion.section>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="relative rounded-xl overflow-hidden border border-border/70 aspect-video group cursor-pointer">
-            <img
-              src={CS2_CAPSULE}
-              alt="Counter-Strike 2"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/20 to-transparent" />
-            <div className="absolute bottom-3 left-3">
-              <p className="text-xs font-mono text-primary uppercase tracking-wider">
-                Featured Game
+          {[
+            {
+              label: "Live Listings",
+              value: String(activityPulse || "0"),
+              note: "Updated from API stream",
+            },
+            {
+              label: "Execution Lanes",
+              value: "BOT + P2P",
+              note: "Instant or low-fee path",
+            },
+            {
+              label: "Response SLA",
+              value: "30m",
+              note: "Compensation-backed control",
+            },
+          ].map((card, idx) => (
+            <motion.div
+              key={card.label}
+              initial={{ opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: idx * 0.08 }}
+              className="hud-panel p-5 scanline-overlay"
+            >
+              <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
+                {card.label}
               </p>
-              <p className="font-bold text-sm">Counter-Strike 2</p>
-            </div>
-          </div>
-
-          <div className="relative rounded-xl overflow-hidden border border-primary/20 bg-primary/5 aspect-video flex flex-col items-center justify-center gap-2 p-4">
-            <div className="text-center space-y-1">
-              <p className="text-4xl font-bold font-mono text-primary">$0</p>
-              <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
-                Hidden Fees
-              </p>
-            </div>
-            <div className="w-full border-t border-primary/20 pt-3 flex justify-around text-center">
-              <div>
-                <p className="text-lg font-bold font-mono">3%</p>
-                <p className="text-xs font-mono text-muted-foreground">P2P Fee</p>
-              </div>
-              <div className="border-l border-border" />
-              <div>
-                <p className="text-lg font-bold font-mono">8%</p>
-                <p className="text-xs font-mono text-muted-foreground">Bot Fee</p>
-              </div>
-              <div className="border-l border-border" />
-              <div>
-                <p className="text-lg font-bold font-mono">30m</p>
-                <p className="text-xs font-mono text-muted-foreground">SLA</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="relative rounded-xl overflow-hidden border border-border/70 aspect-video group cursor-pointer">
-            <img
-              src={CS2_HEADER}
-              alt="CS2 Header"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/20 to-transparent" />
-            <div className="absolute bottom-3 left-3">
-              <p className="text-xs font-mono text-yellow-400 uppercase tracking-wider">
-                5M+ Players
-              </p>
-              <p className="font-bold text-sm">Active CS2 Community</p>
-            </div>
-          </div>
+              <p className="text-2xl font-bold mt-2 gradient-text">{card.value}</p>
+              <p className="text-xs font-mono text-muted-foreground mt-2">{card.note}</p>
+            </motion.div>
+          ))}
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -198,7 +191,7 @@ export default function Home() {
             { label: "Bot fee (max)", value: "~8%" },
             { label: "P2P fee (max)", value: "~3%" },
           ].map(({ label, value }) => (
-            <div key={label} className="market-panel p-4">
+            <div key={label} className="market-panel p-4 reveal-rise">
               <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
                 {label}
               </p>
@@ -321,36 +314,31 @@ export default function Home() {
           )}
         </div>
 
-        <div className="market-panel overflow-hidden">
-          <div className="relative h-24 overflow-hidden">
-            <img
-              src={CS2_HERO}
-              alt="CS2"
-              className="w-full h-full object-cover object-top opacity-20"
-            />
+        <div className="market-panel overflow-hidden scanline-overlay">
+          <div className="relative h-24 overflow-hidden bg-gradient-to-r from-primary/20 via-primary/5 to-amber-400/10">
             <div className="absolute inset-0 flex items-center px-6">
-              <h2 className="font-bold tracking-tight text-lg">Как работает YUDI</h2>
+              <h2 className="font-bold tracking-tight text-lg">How YUDI Dominates Flow</h2>
             </div>
           </div>
           <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 text-sm font-mono">
             {[
               {
                 step: "01",
-                title: "Подключи Steam",
-                desc: "Свяжи аккаунт через OpenID. Инвентарь синхронизируется автоматически.",
+                title: "Connect Steam",
+                desc: "Secure OpenID handshake and immediate inventory mapping to the arena.",
               },
               {
                 step: "02",
-                title: "Bot или P2P",
-                desc: "Bot: мгновенная сделка, ~8% наценки. P2P: до 60 мин ожидания, ~3% наценки.",
+                title: "Choose Lane",
+                desc: "BOT for instant execution, P2P for lower markup and tactical entry.",
               },
               {
                 step: "03",
-                title: "SLA-гарантия",
-                desc: "30-минутный дедлайн на вывод. При нарушении — автоматическая компенсация.",
+                title: "SLA Shield",
+                desc: "Timed fulfillment windows with automatic compensation on violation.",
               },
             ].map(({ step, title, desc }) => (
-              <div key={step} className="space-y-2">
+              <div key={step} className="space-y-2 reveal-rise">
                 <p className="text-primary font-bold text-2xl">{step}</p>
                 <p className="font-bold text-foreground font-sans">{title}</p>
                 <p className="text-muted-foreground text-xs leading-relaxed">{desc}</p>

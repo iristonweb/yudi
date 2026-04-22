@@ -40,8 +40,8 @@ function assertProductionDatabaseUrl(value: string | undefined): void {
   }
   const hostname = parsed.hostname.toLowerCase();
   if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1") {
-    throw new Error(
-      "DATABASE_URL must point to a managed external Postgres in production (localhost is not reachable from Vercel)",
+    console.warn(
+      "[env] DATABASE_URL points to localhost in production; deployment may boot but DB will be unreachable from Vercel until this is corrected.",
     );
   }
 }

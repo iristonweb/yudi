@@ -15,6 +15,7 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 const basePath = process.env.BASE_PATH ?? "/";
+const apiProxyTarget = process.env.API_PROXY_TARGET ?? process.env.VITE_API_BASE_URL;
 
 export default defineConfig({
   base: basePath,
@@ -35,6 +36,16 @@ export default defineConfig({
   server: {
     port,
     host: "0.0.0.0",
+    ...(apiProxyTarget
+      ? {
+          proxy: {
+            "/api": {
+              target: apiProxyTarget,
+              changeOrigin: true,
+            },
+          },
+        }
+      : {}),
     allowedHosts: true,
     fs: {
       strict: true,

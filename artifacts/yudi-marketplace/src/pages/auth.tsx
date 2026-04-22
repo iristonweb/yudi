@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import {
+  ApiError,
   getGetMeQueryKey,
   useGetMe,
   useGetSteamAuthUrl,
@@ -9,7 +10,8 @@ import Layout from "@/components/layout";
 
 export default function Auth() {
   const [, setLocation] = useLocation();
-  const { data: steamAuthData } = useGetSteamAuthUrl();
+  const { data: steamAuthData, isError: steamUrlError, error: steamUrlFailure } =
+    useGetSteamAuthUrl();
   const { data: me } = useGetMe({
     query: {
       queryKey: getGetMeQueryKey(),
@@ -25,9 +27,9 @@ export default function Auth() {
     if (authError) {
       const messages: Record<string, string> = {
         DB_NOT_CONFIGURED:
-          "Sign-in service is not fully configured. Please try again later.",
+          "Sign-in service is temporarily unavailable. Please try again in a few minutes.",
         DATABASE_ERROR:
-          "Could not reach the database. Check API env (DATABASE_URL, SSL) and that migrations were applied.",
+          "Sign-in is temporarily unavailable due to a server database issue. Please try again shortly.",
         CALLBACK_FAILED: "Login could not be completed. Please try again.",
         AUTH_FAILED: "Steam authentication failed. Please try again.",
         STEAM_VERIFY_FAILED:
@@ -36,6 +38,7 @@ export default function Auth() {
       setError(
         messages[authError] ?? "Steam authentication failed. Please try again.",
       );
+      window.history.replaceState({}, "", window.location.pathname);
       return;
     }
     if (me) setLocation("/");
@@ -49,12 +52,13 @@ export default function Auth() {
 
   return (
     <Layout>
-      <div className="max-w-md mx-auto mt-16">
-        <div className="bg-card border border-border rounded-lg p-8 space-y-6">
+      <div className="max-w-lg mx-auto mt-12">
+        <div className="market-panel p-8 space-y-6 relative overflow-hidden">
+          <div className="absolute inset-0 hero-overlay opacity-40 pointer-events-none" />
           <div className="text-center space-y-2">
-            <h1 className="text-2xl font-bold tracking-tight">Sign In</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Sign In</h1>
             <p className="text-sm text-muted-foreground font-mono">
-              Connect your Steam account to start trading
+              Connect your Steam account and unlock live inventory sync
             </p>
           </div>
 
@@ -64,11 +68,22 @@ export default function Auth() {
             </div>
           )}
 
+          {steamUrlError && !error && (
+            <div className="bg-destructive/10 border border-destructive/20 rounded p-3 text-sm text-destructive font-mono">
+              {steamUrlFailure instanceof ApiError &&
+              steamUrlFailure.data &&
+              typeof steamUrlFailure.data === "object" &&
+              typeof (steamUrlFailure.data as Record<string, unknown>).error === "string"
+                ? String((steamUrlFailure.data as Record<string, unknown>).error)
+                : "Steam login service is temporarily unavailable."}
+            </div>
+          )}
+
           <div className="space-y-4">
             <button
               onClick={handleSteamLogin}
               disabled={!steamAuthData?.url}
-              className="w-full flex items-center justify-center gap-3 bg-[#1b2838] hover:bg-[#2a3f5f] text-white border border-[#4c6b8a] px-4 py-3 rounded font-medium transition-colors disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-3 bg-[#1b2838] hover:bg-[#2a3f5f] text-white border border-[#4c6b8a] px-4 py-3 rounded-md font-medium transition-colors disabled:opacity-50 shadow-[0_0_30px_rgba(27,40,56,0.5)]"
               data-testid="steam-login-btn"
             >
               <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
@@ -82,7 +97,7 @@ export default function Auth() {
             </p>
           </div>
 
-          <div className="border-t border-border pt-4 space-y-2">
+          <div className="border-t border-border/80 pt-4 space-y-2">
             <h3 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
               Why Steam Auth?
             </h3>

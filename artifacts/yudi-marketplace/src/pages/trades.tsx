@@ -1,6 +1,7 @@
 import { useListTrades } from "@workspace/api-client-react";
 import { Link } from "wouter";
 import Layout from "@/components/layout";
+import { QueryErrorState } from "@/components/query-state";
 
 const STATUS_COLORS: Record<string, string> = {
   pending: "text-yellow-400 bg-yellow-400/10 border-yellow-400/20",
@@ -14,7 +15,10 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function Trades() {
-  const { data, isLoading } = useListTrades({ limit: 20, offset: 0 });
+  const { data, isLoading, isError, error, refetch } = useListTrades({
+    limit: 20,
+    offset: 0,
+  });
 
   return (
     <Layout>
@@ -44,7 +48,17 @@ export default function Trades() {
           </div>
         )}
 
-        {data && data.trades.length === 0 && (
+        {!isLoading && isError && (
+          <QueryErrorState
+            error={error}
+            retryLabel="Retry trades"
+            onRetry={() => {
+              void refetch();
+            }}
+          />
+        )}
+
+        {!isError && data && data.trades.length === 0 && (
           <div className="bg-card border border-border rounded-lg p-12 text-center">
             <p className="text-muted-foreground font-mono text-sm">
               No trades yet. Visit the marketplace to start trading.
@@ -57,7 +71,7 @@ export default function Trades() {
           </div>
         )}
 
-        {data && data.trades.length > 0 && (
+        {!isError && data && data.trades.length > 0 && (
           <div className="space-y-2">
             {data.trades.map((trade) => (
               <Link key={trade.id} href={`/trades/${trade.id}`}>

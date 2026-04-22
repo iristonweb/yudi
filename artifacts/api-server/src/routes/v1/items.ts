@@ -1,25 +1,15 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { itemsTable } from "@workspace/db/schema";
-import { and, eq, ilike } from "drizzle-orm";
+import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { pricingService } from "../../modules/pricing/transparent-calculator.service.js";
 import { NotFoundError } from "../../core/errors.js";
+import { makeContainsLikePattern } from "../../modules/items/search.js";
+import { weaponCategoryFromHashName } from "../../modules/items/market-hash.js";
 
 const router = Router();
 
 type SortKey = "price_asc" | "price_desc" | "name_asc";
-
-function weaponCategoryFromHashName(marketHashName: string): string {
-  const base = marketHashName.split("|")[0]?.trim().toLowerCase() ?? "";
-  if (/^(ak-47|m4a4|m4a1|galil|famas|aug|sg[- ]?553)/.test(base))
-    return "Rifle";
-  if (/^(awp|ssg[- ]?08|scar-20|g3sg1)/.test(base)) return "Sniper Rifle";
-  if (
-    /^(glock|usp|p250|desert|tec-9|cz75|five-seven|dual|p2000|r8)/.test(base)
-  )
-    return "Pistol";
-  return "Other";
-}
 
 function mapItemRow(
   item: typeof itemsTable.$inferSelect,
@@ -81,43 +71,64 @@ router.get("/", async (req, res, next) => {
     const search =
       typeof req.query.search === "string" ? req.query.search.trim() : "";
     const sort = (req.query.sort as SortKey) ?? "price_asc";
+    const categoryRaw =
+      typeof req.query.category === "string" ? req.query.category.trim() : "";
     const category =
-      typeof req.query.category === "string" && req.query.category !== "all"
-        ? req.query.category
-        : "";
+      categoryRaw && categoryRaw.toLowerCase() !== "all" ? categoryRaw : "";
 
     const conditions = [eq(itemsTable.status, "available")];
 
     if (search) {
-      conditions.push(ilike(itemsTable.marketHashName, `%${search}%`));
+      conditions.push(
+        sql`${itemsTable.marketHashName} ILIKE ${makeContainsLikePattern(search)} ESCAPE '\\'`,
+      );
     }
 
     const whereClause =
       conditions.length === 1 ? conditions[0] : and(...conditions);
 
-    const rows = await db.query.itemsTable.findMany({
-      where: whereClause,
-      limit: 500,
-      offset: 0,
-    });
+    const normalizedCategory = category.toLowerCase();
+    const canUseSqlPagination = sort === "name_asc" && !normalizedCategory;
 
-    let mapped = rows.map(mapItemRow);
+    let total = 0;
+    let page: ReturnType<typeof mapItemRow>[] = [];
 
-    if (category) {
-      mapped = mapped.filter((m) => m.weaponCategory === category);
+    if (canUseSqlPagination) {
+      const [rows, totalResult] = await Promise.all([
+        db.query.itemsTable.findMany({
+          where: whereClause,
+          orderBy: [asc(itemsTable.marketHashName)],
+          limit,
+          offset,
+        }),
+        db.select({ count: count() }).from(itemsTable).where(whereClause),
+      ]);
+      page = rows.map(mapItemRow);
+      total = totalResult[0]?.count ?? 0;
+    } else {
+      const rows = await db.query.itemsTable.findMany({
+        where: whereClause,
+        orderBy: [desc(itemsTable.updatedAt)],
+      });
+
+      let mapped = rows.map(mapItemRow);
+
+      if (normalizedCategory) {
+        mapped = mapped.filter(
+          (m) => m.weaponCategory.toLowerCase() === normalizedCategory,
+        );
+      }
+
+      const sortFn = (a: (typeof mapped)[0], b: (typeof mapped)[0]) => {
+        if (sort === "price_asc") return a.previewBotTotal - b.previewBotTotal;
+        if (sort === "price_desc") return b.previewBotTotal - a.previewBotTotal;
+        return a.marketHashName.localeCompare(b.marketHashName);
+      };
+      mapped.sort(sortFn);
+
+      total = mapped.length;
+      page = mapped.slice(offset, offset + limit);
     }
-
-    const sortFn = (a: (typeof mapped)[0], b: (typeof mapped)[0]) => {
-      if (sort === "price_asc")
-        return a.previewBotTotal - b.previewBotTotal;
-      if (sort === "price_desc")
-        return b.previewBotTotal - a.previewBotTotal;
-      return a.marketHashName.localeCompare(b.marketHashName);
-    };
-    mapped.sort(sortFn);
-
-    const total = mapped.length;
-    const page = mapped.slice(offset, offset + limit);
 
     res.json({
       items: page,

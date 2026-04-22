@@ -36,3 +36,6 @@ jobs:
 
       - name: Run API tests
         run: pnpm --filter @workspace/api-server run test
+
+      - name: Run marketplace tests
+        run: pnpm --filter @workspace/yudi-marketplace run test

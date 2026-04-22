@@ -17,6 +17,7 @@ export type OpenIdVerifyResult =
   | { ok: false; reason: "invalid" | "transport" };
 
 const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
+const STEAM_PROFILE_XML_URL = "https://steamcommunity.com/profiles";
 
 const STEAM_IS_VALID_REGEX = /is_valid\s*:\s*true/i;
 
@@ -99,11 +100,37 @@ export class SteamAuthService {
   }
 
   async findOrCreateUser(steamId: string, profile?: SteamProfile) {
+    const resolvedProfile = profile ?? (await this.fetchSteamProfile(steamId));
     const existing = await db.query.usersTable.findFirst({
       where: eq(usersTable.steamId, steamId),
     });
 
     if (existing) {
+      const updates: Partial<typeof usersTable.$inferInsert> = {};
+      if (
+        resolvedProfile?.displayName &&
+        (existing.displayName.startsWith("Player_") ||
+          existing.displayName !== resolvedProfile.displayName)
+      ) {
+        updates.displayName = resolvedProfile.displayName;
+      }
+      if (resolvedProfile?.avatarUrl && existing.avatarUrl !== resolvedProfile.avatarUrl) {
+        updates.avatarUrl = resolvedProfile.avatarUrl;
+      }
+      if (Object.keys(updates).length > 0) {
+        const [updated] = await db
+          .update(usersTable)
+          .set(updates)
+          .where(eq(usersTable.id, existing.id))
+          .returning();
+        if (updated) {
+          logger.info(
+            { steamId, userId: updated.id },
+            "Updated existing user profile from Steam",
+          );
+          return updated;
+        }
+      }
       logger.info({ steamId, userId: existing.id }, "Existing user logged in");
       return existing;
     }
@@ -112,8 +139,8 @@ export class SteamAuthService {
       .insert(usersTable)
       .values({
         steamId,
-        displayName: profile?.displayName ?? `Player_${steamId.slice(-6)}`,
-        avatarUrl: profile?.avatarUrl,
+        displayName: resolvedProfile?.displayName ?? `Player_${steamId.slice(-6)}`,
+        avatarUrl: resolvedProfile?.avatarUrl,
       })
       .returning();
 
@@ -127,6 +154,62 @@ export class SteamAuthService {
       userId: user.id,
       steamId: user.steamId,
     });
+  }
+
+  private decodeXmlText(value: string): string {
+    return value
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'");
+  }
+
+  private parseSteamXmlTag(xml: string, tagName: string): string | undefined {
+    const match = new RegExp(
+      `<${tagName}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?<\\/${tagName}>`,
+      "i",
+    ).exec(xml);
+    const value = match?.[1]?.trim();
+    if (!value) return undefined;
+    return this.decodeXmlText(value);
+  }
+
+  private async fetchSteamProfile(steamId: string): Promise<SteamProfile | undefined> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const response = (await globalThis.fetch(
+        `${STEAM_PROFILE_XML_URL}/${steamId}?xml=1`,
+        {
+          method: "GET",
+          signal: controller.signal,
+        },
+      )) as FetchHttpResponse;
+      if (response.status >= 400) {
+        logger.warn(
+          { steamId, status: response.status },
+          "Steam profile fetch failed with non-success status",
+        );
+        return undefined;
+      }
+      const xml = await response.text();
+      const displayName = this.parseSteamXmlTag(xml, "steamID");
+      if (!displayName) return undefined;
+      const avatarUrl =
+        this.parseSteamXmlTag(xml, "avatarFull") ??
+        this.parseSteamXmlTag(xml, "avatarMedium") ??
+        this.parseSteamXmlTag(xml, "avatarIcon");
+      return { displayName, avatarUrl };
+    } catch (err) {
+      logger.warn(
+        { steamId, err: err instanceof Error ? err.message : String(err) },
+        "Steam profile fetch failed",
+      );
+      return undefined;
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
 }
 

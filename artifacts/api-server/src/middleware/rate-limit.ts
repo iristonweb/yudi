@@ -20,6 +20,7 @@ const store = new Map<string, { count: number; resetAt: number }>();
 const kvApiUrl = process.env.KV_REST_API_URL?.trim();
 const kvApiToken = process.env.KV_REST_API_TOKEN?.trim();
 const hasDistributedKv = Boolean(kvApiUrl && kvApiToken);
+let productionKvWarningLogged = false;
 
 export function createRateLimit(options: RateLimitOptions) {
   const { windowMs, max } = options;
@@ -29,6 +30,17 @@ export function createRateLimit(options: RateLimitOptions) {
     res: ExpressResponse,
     next: NextFunction,
   ): void {
+    if (
+      !hasDistributedKv &&
+      process.env.NODE_ENV === "production" &&
+      !productionKvWarningLogged
+    ) {
+      productionKvWarningLogged = true;
+      logger.warn(
+        "KV_REST_API_URL/KV_REST_API_TOKEN not configured; using in-memory rate limiting in production",
+      );
+    }
+
     const key =
       req.ip ?? req.headers["x-forwarded-for"]?.toString() ?? "unknown";
     void (async () => {

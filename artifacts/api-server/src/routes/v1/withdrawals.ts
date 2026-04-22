@@ -5,15 +5,54 @@ import { withdrawRequestsTable } from "@workspace/db/schema";
 import { eq, desc, count } from "drizzle-orm";
 import { requireAuth } from "../../middleware/auth.js";
 import { strictRateLimit } from "../../middleware/rate-limit.js";
-import { NotFoundError, ForbiddenError } from "../../core/errors.js";
+import { NotFoundError, ForbiddenError, ValidationError } from "../../core/errors.js";
 
 const router = Router();
+
+function parsePagination(rawLimit: unknown, rawOffset: unknown): {
+  limit: number;
+  offset: number;
+} {
+  const limit = parseInt(String(rawLimit ?? "20"), 10);
+  const offset = parseInt(String(rawOffset ?? "0"), 10);
+  if (!Number.isInteger(limit) || !Number.isInteger(offset) || limit <= 0 || offset < 0) {
+    throw new ValidationError("limit/offset must be valid integers");
+  }
+  return { limit: Math.min(limit, 100), offset };
+}
+
+function parseCreateWithdrawalPayload(raw: unknown): {
+  itemId: number;
+  tradeUrl: string;
+} {
+  if (!raw || typeof raw !== "object") {
+    throw new ValidationError("Request body must be an object");
+  }
+  const input = raw as Record<string, unknown>;
+  const itemId = Number(input.itemId);
+  if (!Number.isInteger(itemId) || itemId <= 0) {
+    throw new ValidationError("itemId must be a positive integer");
+  }
+  const tradeUrl = typeof input.tradeUrl === "string" ? input.tradeUrl.trim() : "";
+  if (!tradeUrl) {
+    throw new ValidationError("tradeUrl is required");
+  }
+  try {
+    const parsed = new URL(tradeUrl);
+    if (!/steamcommunity\.com$/i.test(parsed.hostname)) {
+      throw new ValidationError("tradeUrl must point to steamcommunity.com");
+    }
+  } catch (err) {
+    if (err instanceof ValidationError) throw err;
+    throw new ValidationError("tradeUrl must be a valid URL");
+  }
+  return { itemId, tradeUrl };
+}
 
 router.get("/", requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.userId;
-    const limit = Math.min(parseInt(String(req.query.limit ?? "20"), 10), 100);
-    const offset = parseInt(String(req.query.offset ?? "0"), 10);
+    const { limit, offset } = parsePagination(req.query.limit, req.query.offset);
 
     const userFilter = eq(withdrawRequestsTable.userId, userId);
 
@@ -41,10 +80,7 @@ router.get("/", requireAuth, async (req, res, next) => {
 
 router.post("/", requireAuth, strictRateLimit, async (req, res, next) => {
   try {
-    const { itemId, tradeUrl } = req.body as {
-      itemId: number;
-      tradeUrl: string;
-    };
+    const { itemId, tradeUrl } = parseCreateWithdrawalPayload(req.body);
 
     const withdrawal = await withdrawalService.createWithdrawal({
       userId: req.user!.userId,
@@ -61,6 +97,9 @@ router.post("/", requireAuth, strictRateLimit, async (req, res, next) => {
 router.get("/:withdrawalId", requireAuth, async (req, res, next) => {
   try {
     const withdrawalId = parseInt(String(req.params.withdrawalId), 10);
+    if (!Number.isInteger(withdrawalId) || withdrawalId <= 0) {
+      throw new ValidationError("withdrawalId must be a positive integer");
+    }
     const userId = req.user!.userId;
 
     const withdrawal = await db.query.withdrawRequestsTable.findFirst({

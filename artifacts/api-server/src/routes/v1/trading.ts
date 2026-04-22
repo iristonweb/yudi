@@ -5,15 +5,51 @@ import { tradesTable } from "@workspace/db/schema";
 import { eq, or, desc, count } from "drizzle-orm";
 import { requireAuth } from "../../middleware/auth.js";
 import { strictRateLimit } from "../../middleware/rate-limit.js";
-import { NotFoundError, ForbiddenError } from "../../core/errors.js";
+import { NotFoundError, ForbiddenError, ValidationError } from "../../core/errors.js";
 
 const router = Router();
+
+function parsePagination(rawLimit: unknown, rawOffset: unknown): {
+  limit: number;
+  offset: number;
+} {
+  const limit = parseInt(String(rawLimit ?? "20"), 10);
+  const offset = parseInt(String(rawOffset ?? "0"), 10);
+  if (!Number.isInteger(limit) || !Number.isInteger(offset) || limit <= 0 || offset < 0) {
+    throw new ValidationError("limit/offset must be valid integers");
+  }
+  return { limit: Math.min(limit, 100), offset };
+}
+
+function parseCreateTradePayload(raw: unknown): {
+  itemId: number;
+  tradeType: "bot" | "p2p";
+  idempotencyKey: string;
+} {
+  if (!raw || typeof raw !== "object") {
+    throw new ValidationError("Request body must be an object");
+  }
+  const input = raw as Record<string, unknown>;
+  const itemId = Number(input.itemId);
+  if (!Number.isInteger(itemId) || itemId <= 0) {
+    throw new ValidationError("itemId must be a positive integer");
+  }
+  const tradeType = input.tradeType;
+  if (tradeType !== "bot" && tradeType !== "p2p") {
+    throw new ValidationError("tradeType must be either 'bot' or 'p2p'");
+  }
+  const idempotencyKey =
+    typeof input.idempotencyKey === "string" ? input.idempotencyKey.trim() : "";
+  if (idempotencyKey.length < 8) {
+    throw new ValidationError("idempotencyKey must be at least 8 characters");
+  }
+  return { itemId, tradeType, idempotencyKey };
+}
 
 router.get("/", requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.userId;
-    const limit = Math.min(parseInt(String(req.query.limit ?? "20"), 10), 100);
-    const offset = parseInt(String(req.query.offset ?? "0"), 10);
+    const { limit, offset } = parsePagination(req.query.limit, req.query.offset);
 
     const userFilter = or(
       eq(tradesTable.buyerId, userId),
@@ -41,11 +77,7 @@ router.get("/", requireAuth, async (req, res, next) => {
 
 router.post("/", requireAuth, strictRateLimit, async (req, res, next) => {
   try {
-    const { itemId, tradeType, idempotencyKey } = req.body as {
-      itemId: number;
-      tradeType: "bot" | "p2p";
-      idempotencyKey: string;
-    };
+    const { itemId, tradeType, idempotencyKey } = parseCreateTradePayload(req.body);
 
     const trade = await tradeRouterService.createTrade({
       buyerId: req.user!.userId,
@@ -63,6 +95,9 @@ router.post("/", requireAuth, strictRateLimit, async (req, res, next) => {
 router.get("/:tradeId", requireAuth, async (req, res, next) => {
   try {
     const tradeId = parseInt(String(req.params.tradeId), 10);
+    if (!Number.isInteger(tradeId) || tradeId <= 0) {
+      throw new ValidationError("tradeId must be a positive integer");
+    }
     const userId = req.user!.userId;
 
     const trade = await db.query.tradesTable.findFirst({

@@ -9,12 +9,13 @@
 
 ### API project
 
-- `DATABASE_URL`
+- `DATABASE_URL` (must be externally reachable from Vercel; never `localhost`)
 - `SESSION_SECRET` (>= 32 chars)
 - `FRONTEND_URL` (public marketplace URL)
 - `SESSION_COOKIE_SAMESITE=none`
 - `SESSION_COOKIE_SECURE=true`
 - `KV_REST_API_URL` and `KV_REST_API_TOKEN` (recommended for distributed rate limit)
+- `CORS_PREVIEW_ORIGIN_REGEX` (recommended if you use preview frontend deployments)
 
 ### Marketplace project
 
@@ -22,17 +23,31 @@
 
 ## Deployment Checklist
 
-1. Ensure DB schema is up to date (`pnpm db:push` against production DB).
-2. Deploy API project.
-3. Validate API endpoints:
+1. Ensure API build parity is correct before deploy:
+   - `artifacts/api-server/vercel.json` must use `buildCommand: pnpm run build`.
+   - Local verification from repo root: `pnpm --filter @workspace/api-server run build`.
+2. Ensure DB schema is up to date (`pnpm db:push` against production DB).
+   - If the API deployment fails with DB/auth callback errors, first verify `DATABASE_URL` is not pointing to `localhost`.
+3. Deploy API project.
+4. Validate API endpoints:
    - `GET /api/healthz`
    - `GET /api/readyz`
-4. Deploy marketplace project.
-5. Run release smoke checks:
+   - `GET /api/v1/items?limit=1` (must return JSON list, not 500)
+5. Deploy marketplace project.
+6. Run release smoke checks:
    - `SMOKE_API_BASE_URL=https://<api-origin> pnpm smoke:release`
-6. Run manual Steam login E2E:
+7. Run manual Steam login E2E:
    - `/auth` -> Steam redirect -> callback -> user visible in header.
-7. Confirm marketplace list loads and item detail opens.
+8. Confirm marketplace list loads and item detail opens.
+
+## Troubleshooting Fast Path
+
+- `healthz` is OK, but `/api/v1/items` returns 500:
+  - Production `DATABASE_URL` likely differs from the one used in local checks.
+  - Re-check API env in Vercel and rerun deployment.
+- Steam login redirects to `/auth?error=DATABASE_ERROR`:
+  - API can reach Steam callback but fails on DB access in `findOrCreateUser`.
+  - Verify `DATABASE_URL`, DB schema, and SSL requirements.
 
 ## Rollback Procedure
 
@@ -50,6 +65,7 @@
   - `"Steam callback failed"`
   - `"Readiness check failed"`
   - `RATE_LIMITED` spikes
+  - `"KV_REST_API_URL/KV_REST_API_TOKEN not configured"` (means production uses in-memory limiter)
 - Alert conditions (minimum):
   - readiness endpoint returning `503` for > 3 minutes,
   - 5xx rate > 2% for 5 minutes,

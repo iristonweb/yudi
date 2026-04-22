@@ -2,6 +2,7 @@ import { useParams } from "wouter";
 import { useGetTradeById } from "@workspace/api-client-react";
 import Layout from "@/components/layout";
 import { Link } from "wouter";
+import { QueryErrorState } from "@/components/query-state";
 
 const HAPPY_PATH = [
   "pending",
@@ -37,7 +38,27 @@ export default function TradeDetail() {
     );
   }
 
-  if (error || !trade) {
+  if (error) {
+    return (
+      <Layout>
+        <div className="max-w-2xl mx-auto py-16">
+          <QueryErrorState error={error} />
+          <div className="text-center mt-4">
+            <Link href="/trades">
+              <button
+                type="button"
+                className="text-sm font-mono text-primary hover:underline"
+              >
+                Back to trades
+              </button>
+            </Link>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
+  if (!trade) {
     return (
       <Layout>
         <div className="max-w-2xl mx-auto text-center py-16">

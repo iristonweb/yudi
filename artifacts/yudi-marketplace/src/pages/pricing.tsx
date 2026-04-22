@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  ApiError,
   calculatePrice,
   useGetPriceAuditLogs,
   getGetPriceAuditLogsQueryKey,
@@ -7,6 +8,7 @@ import {
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import Layout from "@/components/layout";
+import { QueryErrorState } from "@/components/query-state";
 
 export default function Pricing() {
   const queryClient = useQueryClient();
@@ -21,7 +23,12 @@ export default function Pricing() {
   const [error, setError] = useState<string | null>(null);
   const [calculating, setCalculating] = useState(false);
 
-  const { data: auditLogs } = useGetPriceAuditLogs({ limit: 10, offset: 0 });
+  const {
+    data: auditLogs,
+    isError: isAuditError,
+    error: auditError,
+    refetch: refetchAudit,
+  } = useGetPriceAuditLogs({ limit: 10, offset: 0 });
 
   const handleCalculate = async () => {
     setError(null);
@@ -37,8 +44,12 @@ export default function Pricing() {
       setComparePreview({ bot: bot.finalPrice, p2p: p2p.finalPrice });
       setResult(selected);
       await queryClient.invalidateQueries({ queryKey: getGetPriceAuditLogsQueryKey() });
-    } catch {
-      setError("Ошибка расчёта. Проверь данные и попробуй снова.");
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        setError("Нужна авторизация для расчёта цен.");
+      } else {
+        setError("Ошибка расчёта. Проверь данные и попробуй снова.");
+      }
     } finally {
       setCalculating(false);
     }
@@ -221,7 +232,17 @@ export default function Pricing() {
         </div>
 
         {/* Audit log */}
-        {auditLogs && auditLogs.logs.length > 0 && (
+        {isAuditError && (
+          <QueryErrorState
+            error={auditError}
+            retryLabel="Retry audit logs"
+            onRetry={() => {
+              void refetchAudit();
+            }}
+          />
+        )}
+
+        {!isAuditError && auditLogs && auditLogs.logs.length > 0 && (
           <div className="bg-card border border-border rounded-lg p-5 space-y-4">
             <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
               Audit Log (последние расчёты)

@@ -27,7 +27,11 @@ function applyEnvFile(filePath: string): void {
     ) {
       val = val.slice(1, -1);
     }
-    process.env[key] = val;
+    // Respect explicitly provided env vars (e.g. DATABASE_URL in shell/CI).
+    // .env/.env.vercel should only fill missing values.
+    if (!process.env[key]?.trim()) {
+      process.env[key] = val;
+    }
   }
 }
 

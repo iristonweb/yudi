@@ -31,11 +31,21 @@ describe("validateCriticalEnv", () => {
     expect(() => validateCriticalEnv()).toThrow(/SESSION_SECRET is required/);
   });
 
-  it("passes with required production env vars", () => {
+  it("rejects localhost DATABASE_URL in production", () => {
     process.env.NODE_ENV = "production";
     process.env.SESSION_SECRET = "a".repeat(40);
     process.env.FRONTEND_URL = "https://market.example.com";
     process.env.DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/yudi";
+
+    expect(() => validateCriticalEnv()).toThrow(/managed external Postgres/);
+  });
+
+  it("passes with required production env vars and external database", () => {
+    process.env.NODE_ENV = "production";
+    process.env.SESSION_SECRET = "a".repeat(40);
+    process.env.FRONTEND_URL = "https://market.example.com";
+    process.env.DATABASE_URL =
+      "postgresql://postgres:postgres@db.example.com:5432/yudi?sslmode=require";
 
     expect(() => validateCriticalEnv()).not.toThrow();
   });

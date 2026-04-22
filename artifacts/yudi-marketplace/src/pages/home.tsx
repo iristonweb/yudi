@@ -1,14 +1,20 @@
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import Layout from "@/components/layout";
 import {
+  getSteamInventory,
+  getGetMeQueryKey,
+  getListMarketplaceItemsQueryKey,
   ListMarketplaceItemsSort,
+  useGetMe,
+  useGetSteamInventory,
   useListMarketplaceItems,
   type MarketplaceItem,
 } from "@workspace/api-client-react";
 import BuyTradeDialog from "@/components/buy-trade-dialog";
-
-const CDN_BASE = "https://community.cloudflare.steamstatic.com/economy/image";
+import MarketplaceItemCard from "@/components/marketplace-item-card";
+import { hasStoredAuthToken } from "@/lib/auth";
+import { useQueryClient } from "@tanstack/react-query";
 
 const CS2_HEADER =
   "https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg";
@@ -28,32 +34,19 @@ const CATEGORY_OPTIONS = [
   "Rifle",
   "Sniper Rifle",
   "Pistol",
+  "Knife",
   "Other",
 ] as const;
 
-function iconUrl(full: string | null | undefined): string | null {
-  if (!full) return null;
-  if (full.startsWith("http")) return full;
-  return `${CDN_BASE}/${full}`;
-}
-
-function conditionLabel(c: string | null | undefined): string {
-  if (!c) return "";
-  return c
-    .split("_")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
-}
-
-function shortTitle(marketHashName: string): { title: string; sub: string } {
-  const parts = marketHashName.split("|").map((s) => s.trim());
-  if (parts.length >= 2) {
-    return { title: parts[0] ?? marketHashName, sub: parts[1] ?? "" };
-  }
-  return { title: marketHashName, sub: "" };
-}
-
 export default function Home() {
+  const queryClient = useQueryClient();
+  const { data: me } = useGetMe({
+    query: {
+      queryKey: getGetMeQueryKey(),
+      enabled: hasStoredAuthToken(),
+      retry: false,
+    },
+  });
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] =
     useState<(typeof CATEGORY_OPTIONS)[number]>("all");
@@ -75,50 +68,74 @@ export default function Home() {
   );
 
   const { data, isLoading, isError, error } = useListMarketplaceItems(listParams);
+  useGetSteamInventory(me?.steamId ?? "");
+
+  const refreshInventory = async () => {
+    if (!me?.steamId) return;
+    await queryClient.fetchQuery({
+      queryKey: ["/api/v1/inventory-refresh", me.steamId],
+      queryFn: () => getSteamInventory(me.steamId, { refresh: true }),
+      staleTime: 0,
+    });
+    await queryClient.invalidateQueries({
+      queryKey: getListMarketplaceItemsQueryKey(),
+    });
+  };
 
   const items = data?.items ?? [];
 
   return (
     <Layout>
-      <div className="space-y-8">
-        <div className="relative rounded-xl overflow-hidden border border-border min-h-[240px]">
+      <div className="space-y-10">
+        <div className="relative rounded-2xl overflow-hidden border border-border/80 min-h-[320px]">
           <img
             src={CS2_HERO}
             alt="Counter-Strike 2"
             className="absolute inset-0 w-full h-full object-cover object-center opacity-30"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-background via-background/80 to-transparent" />
-          <div className="relative p-8 md:p-12 max-w-2xl">
-            <p className="text-xs font-mono text-primary uppercase tracking-widest mb-2">
-              CS2 Skin Marketplace
+          <div className="absolute inset-0 hero-overlay" />
+          <div className="relative p-8 md:p-12 max-w-3xl">
+            <p className="text-xs font-mono text-primary uppercase tracking-[0.25em] mb-3">
+              YUDI Immersive Trade Floor
             </p>
-            <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-3 leading-tight">
-              Trade with full
+            <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 leading-tight">
+              Track every skin.
               <br />
-              transparency.
+              Own every decision.
             </h1>
-            <p className="text-muted-foreground font-mono text-sm max-w-lg">
-              Every price calculated by a deterministic formula: base + liquidity_fee +
-              spread. No surprises. Bot trades execute instantly. P2P trades save you up to
-              5%.
+            <p className="text-muted-foreground font-mono text-sm md:text-base max-w-2xl">
+              Real Steam inventory sync, transparent BOT/P2P pricing and a premium
+              marketplace atmosphere designed for collectors, traders and knife hunters.
             </p>
-            <div className="flex gap-3 mt-6">
+            <div className="flex flex-wrap gap-3 mt-7">
               <Link href="/pricing">
-                <button className="text-sm font-mono bg-primary text-primary-foreground px-4 py-2 rounded hover:opacity-90 transition-opacity">
-                  See Pricing
+                <button className="text-sm font-mono bg-primary text-primary-foreground px-4 py-2 rounded-md hover:opacity-90 transition-opacity">
+                  Pricing Formula
                 </button>
               </Link>
-              <Link href="/auth">
-                <button className="text-sm font-mono border border-border text-muted-foreground px-4 py-2 rounded hover:text-foreground hover:border-primary/50 transition-colors">
-                  Connect Steam
+              {me ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void refreshInventory();
+                  }}
+                  className="text-sm font-mono border border-primary/40 text-primary px-4 py-2 rounded-md hover:bg-primary/15 transition-colors"
+                >
+                  Refresh Steam Inventory
                 </button>
-              </Link>
+              ) : (
+                <Link href="/auth">
+                  <button className="text-sm font-mono border border-border text-muted-foreground px-4 py-2 rounded-md hover:text-foreground hover:border-primary/50 transition-colors">
+                    Connect Steam
+                  </button>
+                </Link>
+              )}
             </div>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="relative rounded-lg overflow-hidden border border-border aspect-video group cursor-pointer">
+          <div className="relative rounded-xl overflow-hidden border border-border/70 aspect-video group cursor-pointer">
             <img
               src={CS2_CAPSULE}
               alt="Counter-Strike 2"
@@ -133,7 +150,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="relative rounded-lg overflow-hidden border border-primary/20 bg-primary/5 aspect-video flex flex-col items-center justify-center gap-2 p-4">
+          <div className="relative rounded-xl overflow-hidden border border-primary/20 bg-primary/5 aspect-video flex flex-col items-center justify-center gap-2 p-4">
             <div className="text-center space-y-1">
               <p className="text-4xl font-bold font-mono text-primary">$0</p>
               <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
@@ -158,7 +175,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="relative rounded-lg overflow-hidden border border-border aspect-video group cursor-pointer">
+          <div className="relative rounded-xl overflow-hidden border border-border/70 aspect-video group cursor-pointer">
             <img
               src={CS2_HEADER}
               alt="CS2 Header"
@@ -181,7 +198,7 @@ export default function Home() {
             { label: "Bot fee (max)", value: "~8%" },
             { label: "P2P fee (max)", value: "~3%" },
           ].map(({ label, value }) => (
-            <div key={label} className="bg-card border border-border rounded-lg p-4">
+            <div key={label} className="market-panel p-4">
               <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
                 {label}
               </p>
@@ -253,7 +270,7 @@ export default function Home() {
 
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-bold tracking-tight">Listings</h2>
+            <h2 className="font-bold tracking-tight text-xl">Listings</h2>
             <span className="text-xs font-mono text-muted-foreground">
               {data ? `${items.length} из ${data.total}` : "…"}
             </span>
@@ -292,94 +309,19 @@ export default function Home() {
 
           {!isLoading && !isError && items.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {items.map((item) => {
-                const { title, sub } = shortTitle(item.marketHashName);
-                const wear = conditionLabel(item.condition);
-                const img = iconUrl(item.iconUrl);
-                const priceBot = item.previewBotTotal;
-                const priceP2p = item.previewP2pTotal;
-                const priceMain =
-                  tradeDisplay === "p2p"
-                    ? priceP2p
-                    : tradeDisplay === "bot"
-                      ? priceBot
-                      : priceBot;
-
-                return (
-                  <div
-                    key={item.id}
-                    className="bg-card border border-border rounded-lg overflow-hidden group hover:border-primary/40 transition-colors"
-                    data-testid={`item-card-${item.id}`}
-                  >
-                    <Link href={`/items/${item.id}`}>
-                      <div className="aspect-[4/3] bg-gradient-to-br from-background to-card/80 relative flex items-center justify-center overflow-hidden cursor-pointer">
-                        {img ? (
-                          <img
-                            src={img}
-                            alt={item.marketHashName}
-                            className="w-40 h-40 object-contain group-hover:scale-110 transition-transform duration-300 drop-shadow-lg"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).style.display = "none";
-                            }}
-                          />
-                        ) : (
-                          <span className="text-xs text-muted-foreground font-mono">
-                            No image
-                          </span>
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-card/60 pointer-events-none" />
-                        <div className="absolute top-2 right-2 flex gap-1">
-                          <span className="text-xs font-mono px-2 py-1 rounded border text-primary bg-primary/10 border-primary/20">
-                            BOT ${priceBot.toFixed(0)}
-                          </span>
-                          <span className="text-xs font-mono px-2 py-1 rounded border text-yellow-400 bg-yellow-400/10 border-yellow-400/20">
-                            P2P ${priceP2p.toFixed(0)}
-                          </span>
-                        </div>
-                        <div className="absolute top-2 left-2">
-                          <span className="text-xs font-mono text-muted-foreground bg-background/70 px-1.5 py-0.5 rounded">
-                            {item.weaponCategory}
-                          </span>
-                        </div>
-                      </div>
-                    </Link>
-                    <div className="p-4 space-y-2">
-                      <div>
-                        <p className="font-medium text-sm">{title}</p>
-                        <p className="text-xs text-muted-foreground font-mono">
-                          {[sub, wear].filter(Boolean).join(" · ")}
-                        </p>
-                      </div>
-                      <div className="flex items-center justify-between pt-1 gap-2">
-                        <div className="font-mono font-bold text-primary text-sm">
-                          {tradeDisplay === "all" ? (
-                            <span>
-                              ${priceBot.toFixed(2)}{" "}
-                              <span className="text-yellow-400 text-xs font-normal">
-                                / ${priceP2p.toFixed(2)} P2P
-                              </span>
-                            </span>
-                          ) : (
-                            <span>${priceMain.toFixed(2)}</span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          className="text-xs font-mono bg-primary/10 text-primary px-3 py-1.5 rounded border border-primary/20 hover:bg-primary hover:text-primary-foreground transition-colors shrink-0"
-                          onClick={() => setBuyItem(item)}
-                        >
-                          Buy
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+              {items.map((item) => (
+                <MarketplaceItemCard
+                  key={item.id}
+                  item={item}
+                  tradeDisplay={tradeDisplay}
+                  onBuy={setBuyItem}
+                />
+              ))}
             </div>
           )}
         </div>
 
-        <div className="bg-card border border-border rounded-lg overflow-hidden">
+        <div className="market-panel overflow-hidden">
           <div className="relative h-24 overflow-hidden">
             <img
               src={CS2_HERO}

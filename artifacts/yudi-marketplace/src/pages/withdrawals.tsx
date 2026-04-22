@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useListWithdrawals } from "@workspace/api-client-react";
 import Layout from "@/components/layout";
+import { QueryErrorState } from "@/components/query-state";
 
 const STATUS_COLORS: Record<string, string> = {
   queued: "text-yellow-400 bg-yellow-400/10 border-yellow-400/20",
@@ -24,7 +25,7 @@ function SlaTimer({ deadline, status }: { deadline: string; status: string }) {
   }, [deadline, status]);
 
   if (remaining <= 0) {
-    return <span className="text-red-500 text-xs font-mono font-bold">⚠ Истёк</span>;
+    return <span className="text-red-500 text-xs font-mono font-bold">Expired</span>;
   }
 
   const totalSec = Math.floor(remaining / 1000);
@@ -46,7 +47,10 @@ function SlaTimer({ deadline, status }: { deadline: string; status: string }) {
 }
 
 export default function Withdrawals() {
-  const { data, isLoading } = useListWithdrawals({ limit: 20, offset: 0 });
+  const { data, isLoading, isError, error, refetch } = useListWithdrawals({
+    limit: 20,
+    offset: 0,
+  });
 
   return (
     <Layout>
@@ -67,7 +71,9 @@ export default function Withdrawals() {
 
         {/* SLA explanation banner */}
         <div className="bg-primary/5 border border-primary/20 rounded-lg p-4 flex items-start gap-4">
-          <div className="text-2xl">⏱</div>
+          <div className="text-xs font-mono text-primary border border-primary/30 rounded px-2 py-1" aria-hidden>
+            SLA
+          </div>
           <div className="space-y-1">
             <p className="text-sm font-bold">30-минутный SLA</p>
             <p className="text-xs font-mono text-muted-foreground">
@@ -84,16 +90,25 @@ export default function Withdrawals() {
           </div>
         )}
 
-        {data && data.withdrawals.length === 0 && (
+        {!isLoading && isError && (
+          <QueryErrorState
+            error={error}
+            retryLabel="Retry withdrawals"
+            onRetry={() => {
+              void refetch();
+            }}
+          />
+        )}
+
+        {!isError && data && data.withdrawals.length === 0 && (
           <div className="bg-card border border-border rounded-lg p-12 text-center">
-            <p className="text-3xl mb-3">📦</p>
             <p className="text-muted-foreground font-mono text-sm">
               Запросов на вывод пока нет.
             </p>
           </div>
         )}
 
-        {data && data.withdrawals.length > 0 && (
+        {!isError && data && data.withdrawals.length > 0 && (
           <div className="space-y-2">
             {data.withdrawals.map((w) => (
               <div
@@ -115,7 +130,7 @@ export default function Withdrawals() {
                     <SlaTimer deadline={w.slaDeadlineAt} status={w.status} />
                     {w.compensationAmount && (
                       <p className="text-xs font-mono text-purple-400">
-                        💜 Компенсация: ${w.compensationAmount.toFixed(2)}
+                        Compensation: ${w.compensationAmount.toFixed(2)}
                       </p>
                     )}
                   </div>

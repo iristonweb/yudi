@@ -1,6 +1,6 @@
 import { db } from "@workspace/db";
 import { tradesTable, itemsTable } from "@workspace/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { pricingService } from "../pricing/transparent-calculator.service.js";
 import { ConflictError, NotFoundError, AppError } from "../../core/errors.js";
 import { logger } from "../../lib/logger.js";
@@ -38,6 +38,10 @@ export class TradeRouterService {
       throw new NotFoundError("Item", input.itemId);
     }
 
+    if (item.ownerId === input.buyerId) {
+      throw new AppError("CANNOT_BUY_OWN_ITEM", "You cannot buy your own item", 409);
+    }
+
     if (item.status !== "available") {
       throw new AppError(
         "ITEM_UNAVAILABLE",
@@ -62,15 +66,27 @@ export class TradeRouterService {
     );
 
     const [trade] = await db.transaction(async (tx) => {
-      await tx
+      const [reservedItem] = await tx
         .update(itemsTable)
         .set({ status: "reserved", updatedAt: new Date() })
-        .where(eq(itemsTable.id, input.itemId));
+        .where(
+          and(eq(itemsTable.id, input.itemId), eq(itemsTable.status, "available")),
+        )
+        .returning();
+
+      if (!reservedItem) {
+        throw new AppError(
+          "ITEM_UNAVAILABLE",
+          "Item is no longer available for trading",
+          409,
+        );
+      }
 
       return tx
         .insert(tradesTable)
         .values({
           buyerId: input.buyerId,
+          sellerId: item.ownerId,
           itemId: input.itemId,
           tradeType: input.tradeType,
           status: "pending",

@@ -4,6 +4,8 @@ import { useGetMarketplaceItemById } from "@workspace/api-client-react";
 import Layout from "@/components/layout";
 import BuyTradeDialog from "@/components/buy-trade-dialog";
 import { Button } from "@/components/ui/button";
+import { splitMarketHashName } from "@/lib/market-hash";
+import { QueryErrorState } from "@/components/query-state";
 
 const CDN_BASE = "https://community.cloudflare.steamstatic.com/economy/image";
 
@@ -38,7 +40,24 @@ export default function ItemDetail() {
     );
   }
 
-  if (error || !item) {
+  if (error) {
+    return (
+      <Layout>
+        <div className="max-w-2xl mx-auto py-16">
+          <QueryErrorState error={error} />
+          <div className="text-center mt-4">
+            <Link href="/">
+              <Button variant="link" className="font-mono text-primary">
+                Back to marketplace
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
+  if (!item) {
     return (
       <Layout>
         <div className="max-w-2xl mx-auto text-center py-16">
@@ -54,10 +73,11 @@ export default function ItemDetail() {
   }
 
   const img = iconUrl(item.iconUrl);
+  const { title, subtitle } = splitMarketHashName(item.marketHashName);
 
   return (
     <Layout>
-      <div className="max-w-2xl mx-auto space-y-6">
+      <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex items-center gap-3">
           <Link href="/">
             <button
@@ -71,49 +91,81 @@ export default function ItemDetail() {
           <span className="text-xs font-mono truncate">{item.marketHashName}</span>
         </div>
 
-        <div className="bg-card border border-border rounded-lg overflow-hidden">
-          <div className="aspect-[4/3] bg-gradient-to-br from-background to-card/80 flex items-center justify-center p-8">
-            {img ? (
-              <img
-                src={img}
-                alt={item.marketHashName}
-                className="max-h-64 object-contain drop-shadow-lg"
-              />
-            ) : (
-              <span className="text-muted-foreground font-mono text-sm">No image</span>
-            )}
-          </div>
-          <div className="p-6 space-y-4">
-            <div>
-              <h1 className="text-xl font-bold">{item.marketHashName}</h1>
-              {item.condition && (
-                <p className="text-sm text-muted-foreground font-mono mt-1">
-                  {conditionLabel(item.condition)}
-                </p>
+        <div className="grid lg:grid-cols-[1.2fr_1fr] gap-6">
+          <div className="market-panel overflow-hidden p-0">
+            <div className="relative aspect-[16/11] bg-gradient-to-br from-background via-card/90 to-card/40 flex items-center justify-center p-8">
+              <div className="absolute inset-0 market-card-glow opacity-70" />
+              {img ? (
+                <img
+                  src={img}
+                  alt={item.marketHashName}
+                  className="relative z-10 max-h-80 object-contain drop-shadow-[0_16px_34px_rgba(0,0,0,0.6)]"
+                />
+              ) : (
+                <span className="text-muted-foreground font-mono text-sm">No image</span>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3 font-mono text-sm">
-              <div className="rounded border border-primary/20 bg-primary/5 p-3">
-                <p className="text-xs text-muted-foreground">BOT</p>
-                <p className="text-lg font-bold text-primary">
-                  ${item.previewBotTotal.toFixed(2)}
-                </p>
-              </div>
-              <div className="rounded border border-yellow-400/20 bg-yellow-400/5 p-3">
-                <p className="text-xs text-muted-foreground">P2P</p>
-                <p className="text-lg font-bold text-yellow-400">
-                  ${item.previewP2pTotal.toFixed(2)}
-                </p>
-              </div>
-            </div>
-            {item.float != null && (
-              <p className="text-xs font-mono text-muted-foreground">
-                Float: {item.float}
+            <div className="p-6 border-t border-border/80">
+              <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+              <p className="text-sm text-muted-foreground font-mono mt-1">
+                {[subtitle, conditionLabel(item.condition)].filter(Boolean).join(" · ")}
               </p>
-            )}
-            <Button className="w-full font-mono" onClick={() => setBuyOpen(true)}>
-              Buy
-            </Button>
+              {item.float != null && (
+                <div className="mt-4">
+                  <div className="flex justify-between text-xs font-mono text-muted-foreground">
+                    <span>Float Value</span>
+                    <span>{item.float.toFixed(6)}</span>
+                  </div>
+                  <div className="mt-1 h-1.5 bg-border rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-primary rounded-full"
+                      style={{ width: `${Math.min(item.float * 100, 100)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="market-panel p-5 space-y-4">
+              <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
+                Price Matrix
+              </p>
+              <div className="grid grid-cols-2 gap-3 font-mono text-sm">
+                <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+                  <p className="text-xs text-muted-foreground">BOT</p>
+                  <p className="text-xl font-bold text-primary">
+                    ${item.previewBotTotal.toFixed(2)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3">
+                  <p className="text-xs text-muted-foreground">P2P</p>
+                  <p className="text-xl font-bold text-amber-300">
+                    ${item.previewP2pTotal.toFixed(2)}
+                  </p>
+                </div>
+              </div>
+              <div className="rounded-lg border border-border/80 bg-card/60 p-3 text-xs font-mono text-muted-foreground space-y-1">
+                <p>Category: {item.weaponCategory}</p>
+                <p>Status: {item.status}</p>
+                <p>Source: Steam inventory sync</p>
+              </div>
+              <Button className="w-full font-mono" onClick={() => setBuyOpen(true)}>
+                Buy
+              </Button>
+            </div>
+
+            <div className="market-panel p-5">
+              <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground mb-2">
+                Trust Layer
+              </p>
+              <ul className="text-xs font-mono text-muted-foreground space-y-1.5">
+                <li>— Deterministic BOT/P2P pricing with transparent formula</li>
+                <li>— Steam-authenticated ownership checks</li>
+                <li>— SLA-backed trade operations</li>
+              </ul>
+            </div>
           </div>
         </div>
       </div>

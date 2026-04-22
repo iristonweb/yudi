@@ -83,6 +83,7 @@ CREATE TABLE "items" (
   "updated_at" timestamp NOT NULL DEFAULT now()
 );
 
+CREATE UNIQUE INDEX "uq_items_owner_asset" ON "items" ("owner_id", "asset_id");
 CREATE INDEX "idx_items_status" ON "items" ("status");
 CREATE INDEX "idx_items_market_hash_name" ON "items" ("market_hash_name");
 CREATE INDEX "idx_items_owner_id" ON "items" ("owner_id");

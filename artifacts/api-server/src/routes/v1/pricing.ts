@@ -4,17 +4,66 @@ import { db } from "@workspace/db";
 import { priceAuditLogsTable } from "@workspace/db/schema";
 import { desc, eq, count } from "drizzle-orm";
 import { defaultRateLimit } from "../../middleware/rate-limit.js";
+import { requireAuth } from "../../middleware/auth.js";
+import { ValidationError } from "../../core/errors.js";
 
 const router = Router();
 
-router.post("/calculate", defaultRateLimit, async (req, res, next) => {
+function parseCalculatePayload(raw: unknown): {
+  marketHashName: string;
+  tradeType: "bot" | "p2p";
+  marketBasePrice?: number;
+  itemId?: number;
+} {
+  if (!raw || typeof raw !== "object") {
+    throw new ValidationError("Request body must be an object");
+  }
+
+  const input = raw as Record<string, unknown>;
+  const marketHashName =
+    typeof input.marketHashName === "string" ? input.marketHashName.trim() : "";
+  if (!marketHashName) {
+    throw new ValidationError("marketHashName is required");
+  }
+
+  const tradeType = input.tradeType;
+  if (tradeType !== "bot" && tradeType !== "p2p") {
+    throw new ValidationError("tradeType must be either 'bot' or 'p2p'");
+  }
+
+  let marketBasePrice: number | undefined;
+  if (input.marketBasePrice !== undefined) {
+    const parsed = Number(input.marketBasePrice);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      throw new ValidationError("marketBasePrice must be a positive number");
+    }
+    marketBasePrice = parsed;
+  }
+
+  let itemId: number | undefined;
+  if (input.itemId !== undefined) {
+    const parsed = Number(input.itemId);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      throw new ValidationError("itemId must be a positive integer");
+    }
+    itemId = parsed;
+  }
+
+  return { marketHashName, tradeType, marketBasePrice, itemId };
+}
+
+function parsePositiveInt(raw: unknown, fallback: number): number {
+  const parsed = raw === undefined ? fallback : parseInt(String(raw), 10);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new ValidationError("Pagination parameters must be non-negative integers");
+  }
+  return parsed;
+}
+
+router.post("/calculate", requireAuth, defaultRateLimit, async (req, res, next) => {
   try {
-    const { marketHashName, tradeType, marketBasePrice, itemId } = req.body as {
-      marketHashName: string;
-      tradeType: "bot" | "p2p";
-      marketBasePrice?: number;
-      itemId?: number;
-    };
+    const { marketHashName, tradeType, marketBasePrice, itemId } =
+      parseCalculatePayload(req.body);
 
     const result = await pricingService.calculate({
       marketHashName,
@@ -40,13 +89,14 @@ router.post("/calculate", defaultRateLimit, async (req, res, next) => {
   }
 });
 
-router.get("/audit-logs", async (req, res, next) => {
+router.get("/audit-logs", requireAuth, async (req, res, next) => {
   try {
-    const limit = Math.min(parseInt(String(req.query.limit ?? "20"), 10), 100);
-    const offset = parseInt(String(req.query.offset ?? "0"), 10);
-    const itemId = req.query.itemId
-      ? parseInt(String(req.query.itemId), 10)
-      : undefined;
+    const limit = Math.min(parsePositiveInt(req.query.limit, 20), 100);
+    const offset = parsePositiveInt(req.query.offset, 0);
+    const itemId = req.query.itemId ? parsePositiveInt(req.query.itemId, 0) : undefined;
+    if (itemId !== undefined && itemId <= 0) {
+      throw new ValidationError("itemId must be a positive integer");
+    }
 
     const where = itemId
       ? eq(priceAuditLogsTable.itemId, itemId)

@@ -1,6 +1,6 @@
 import { db } from "@workspace/db";
 import { withdrawRequestsTable, itemsTable } from "@workspace/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NotFoundError, AppError } from "../../core/errors.js";
 import { logger } from "../../lib/logger.js";
 
@@ -37,10 +37,25 @@ export class WithdrawalService {
     const slaDeadlineAt = new Date(Date.now() + SLA_WINDOW_MINUTES * 60_000);
 
     const [withdrawal] = await db.transaction(async (tx) => {
-      await tx
+      const [reservedItem] = await tx
         .update(itemsTable)
         .set({ status: "in_trade", updatedAt: new Date() })
-        .where(eq(itemsTable.id, input.itemId));
+        .where(
+          and(
+            eq(itemsTable.id, input.itemId),
+            eq(itemsTable.ownerId, input.userId),
+            eq(itemsTable.status, "available"),
+          ),
+        )
+        .returning();
+
+      if (!reservedItem) {
+        throw new AppError(
+          "ITEM_UNAVAILABLE",
+          "Item is no longer available for withdrawal",
+          409,
+        );
+      }
 
       return tx
         .insert(withdrawRequestsTable)

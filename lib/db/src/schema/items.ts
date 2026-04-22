@@ -8,6 +8,7 @@ import {
   boolean,
   pgEnum,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { usersTable } from "./users.js";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
@@ -53,6 +54,7 @@ export const itemsTable = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => ({
+    ownerAssetUnique: uniqueIndex("uq_items_owner_asset").on(t.ownerId, t.assetId),
     statusIdx: index("idx_items_status").on(t.status),
     marketHashNameIdx: index("idx_items_market_hash_name").on(t.marketHashName),
     ownerIdx: index("idx_items_owner_id").on(t.ownerId),

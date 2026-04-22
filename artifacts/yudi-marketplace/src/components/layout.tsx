@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Menu } from "lucide-react";
-import { getGetMeQueryKey, useGetMe, useLogout } from "@workspace/api-client-react";
+import {
+  ApiError,
+  getGetMeQueryKey,
+  useGetMe,
+  useLogout,
+} from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { clearToken, hasStoredAuthToken } from "@/lib/auth";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -14,13 +19,15 @@ interface LayoutProps {
 export default function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
   const queryClient = useQueryClient();
-  const { data: user } = useGetMe({
+  const { data: user, error: meError, isError: isMeError } = useGetMe({
     query: {
       queryKey: getGetMeQueryKey(),
       enabled: hasStoredAuthToken(),
       retry: false,
     },
   });
+  const hasAuthServiceIssue =
+    isMeError && meError instanceof ApiError && meError.status >= 500;
   const logout = useLogout();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -42,9 +49,16 @@ export default function Layout({ children }: LayoutProps) {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
-      <header className="border-b border-border bg-card sticky top-0 z-50">
-        <div className="container mx-auto px-4 h-14 flex items-center justify-between gap-6">
+    <div className="min-h-screen bg-background text-foreground flex flex-col relative">
+      <div className="pointer-events-none absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_20%_10%,rgba(72,146,255,0.14),transparent_35%),radial-gradient(circle_at_80%_20%,rgba(250,204,21,0.08),transparent_30%)]" />
+      <header className="border-b border-border/80 bg-background/90 backdrop-blur sticky top-0 z-50">
+        {hasAuthServiceIssue && (
+          <div className="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-center text-xs text-destructive font-mono">
+            Auth service is temporarily unavailable. You may browse the marketplace,
+            but profile actions can fail until the backend recovers.
+          </div>
+        )}
+        <div className="container mx-auto px-4 h-16 flex items-center justify-between gap-6">
           <div className="flex items-center gap-3 md:gap-8">
             <div className="flex items-center gap-2">
               <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
@@ -78,7 +92,8 @@ export default function Layout({ children }: LayoutProps) {
                 </SheetContent>
               </Sheet>
               <Link href="/">
-                <span className="font-bold text-lg tracking-tighter font-sans text-foreground">
+                <span className="font-bold text-lg tracking-tight font-sans text-foreground inline-flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-primary shadow-[0_0_20px_hsl(var(--primary)/0.7)]" />
                   YUDI
                   <span className="text-primary">.</span>
                 </span>
@@ -105,7 +120,7 @@ export default function Layout({ children }: LayoutProps) {
             {user ? (
               <div className="flex items-center gap-3">
                 <Link href="/profile">
-                  <div className="flex items-center gap-2 text-sm font-mono hover:text-primary transition-colors cursor-pointer">
+                  <div className="flex items-center gap-2 text-sm font-mono hover:text-primary transition-colors cursor-pointer rounded-md px-2 py-1 border border-transparent hover:border-primary/30">
                     {user.avatarUrl && (
                       <img
                         src={user.avatarUrl}
@@ -132,7 +147,7 @@ export default function Layout({ children }: LayoutProps) {
               <Link href="/auth">
                 <button
                   type="button"
-                  className="text-sm font-mono bg-primary text-primary-foreground px-3 py-1.5 rounded hover:opacity-90 transition-opacity"
+                  className="text-sm font-mono bg-primary text-primary-foreground px-3 py-1.5 rounded-md hover:opacity-90 transition-opacity shadow-[0_0_24px_hsl(var(--primary)/0.35)]"
                 >
                   Connect Steam
                 </button>
@@ -142,9 +157,9 @@ export default function Layout({ children }: LayoutProps) {
         </div>
       </header>
 
-      <main className="flex-1 container mx-auto px-4 py-6">{children}</main>
+      <main className="flex-1 container mx-auto px-4 py-8 relative z-10">{children}</main>
 
-      <footer className="border-t border-border py-4 text-center">
+      <footer className="border-t border-border/80 py-5 text-center bg-background/80 backdrop-blur">
         <p className="text-xs font-mono text-muted-foreground">
           YUDI Marketplace — Transparent CS2 Skin Trading
         </p>

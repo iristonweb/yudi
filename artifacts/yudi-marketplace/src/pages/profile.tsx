@@ -1,4 +1,5 @@
 import {
+  ApiError,
   getGetMeQueryKey,
   useGetMe,
   useUpdateUser,
@@ -16,7 +17,7 @@ const KYC_COLORS: Record<string, string> = {
 };
 
 export default function Profile() {
-  const { data: user, isLoading, refetch } = useGetMe({
+  const { data: user, isLoading, isError, error, refetch } = useGetMe({
     query: {
       queryKey: getGetMeQueryKey(),
       enabled: hasStoredAuthToken(),
@@ -27,12 +28,15 @@ export default function Profile() {
   const [tradeUrl, setTradeUrl] = useState("");
   const [email, setEmail] = useState("");
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
     setTradeUrl(user.tradeUrl ?? "");
     setEmail(user.email ?? "");
   }, [user]);
+
+  const hasServiceIssue = isError && error instanceof ApiError && error.status >= 500;
 
   if (isLoading) {
     return (
@@ -48,14 +52,34 @@ export default function Profile() {
     return (
       <Layout>
         <div className="max-w-xl mx-auto text-center py-16">
-          <p className="font-mono text-muted-foreground">
-            You need to sign in to view your profile.
-          </p>
-          <Link href="/auth">
-            <button className="mt-4 text-sm font-mono text-primary hover:underline">
-              Sign in
-            </button>
-          </Link>
+          {hasServiceIssue ? (
+            <>
+              <p className="font-mono text-muted-foreground">
+                Profile service is temporarily unavailable. Please try again in a few
+                minutes.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  void refetch();
+                }}
+                className="mt-4 text-sm font-mono text-primary hover:underline"
+              >
+                Retry
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="font-mono text-muted-foreground">
+                You need to sign in to view your profile.
+              </p>
+              <Link href="/auth">
+                <button className="mt-4 text-sm font-mono text-primary hover:underline">
+                  Sign in
+                </button>
+              </Link>
+            </>
+          )}
         </div>
       </Layout>
     );
@@ -69,6 +93,7 @@ export default function Profile() {
       : "text-red-400";
 
   const handleSave = () => {
+    setSaveError(null);
     updateMutation.mutate(
       {
         userId: user.id,
@@ -83,16 +108,28 @@ export default function Profile() {
           refetch();
           setTimeout(() => setSaved(false), 2000);
         },
+        onError: (err) => {
+          if (
+            err instanceof ApiError &&
+            err.data &&
+            typeof err.data === "object" &&
+            typeof (err.data as Record<string, unknown>).error === "string"
+          ) {
+            setSaveError(String((err.data as Record<string, unknown>).error));
+            return;
+          }
+          setSaveError("Could not save profile changes.");
+        },
       }
     );
   };
 
   return (
     <Layout>
-      <div className="max-w-xl mx-auto space-y-6">
-        <h1 className="text-xl font-bold tracking-tight">Profile</h1>
+      <div className="max-w-3xl mx-auto space-y-6">
+        <h1 className="text-2xl font-bold tracking-tight">Profile</h1>
 
-        <div className="bg-card border border-border rounded-lg p-6 space-y-5">
+        <div className="market-panel p-6 space-y-5">
           <div className="flex items-center gap-4">
             {user.avatarUrl && (
               <img
@@ -109,8 +146,8 @@ export default function Profile() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="bg-background/50 rounded border border-border p-3">
+          <div className="grid md:grid-cols-2 gap-4">
+            <div className="bg-background/50 rounded-lg border border-border p-3">
               <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
                 Trust Score
               </p>
@@ -132,7 +169,7 @@ export default function Profile() {
               </div>
             </div>
 
-            <div className="bg-background/50 rounded border border-border p-3">
+            <div className="bg-background/50 rounded-lg border border-border p-3">
               <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
                 KYC Status
               </p>
@@ -147,7 +184,7 @@ export default function Profile() {
             </div>
           </div>
 
-          <div className="border-t border-border pt-4 space-y-3">
+          <div className="border-t border-border/80 pt-4 space-y-3">
             <h3 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
               Settings
             </h3>
@@ -160,7 +197,7 @@ export default function Profile() {
                 value={tradeUrl}
                 onChange={(e) => setTradeUrl(e.target.value)}
                 placeholder="https://steamcommunity.com/tradeoffer/..."
-                className="w-full mt-1 bg-background border border-border rounded px-3 py-2 text-sm font-mono focus:outline-none focus:border-primary"
+                className="w-full mt-1 bg-background border border-border rounded-md px-3 py-2 text-sm font-mono focus:outline-none focus:border-primary"
                 data-testid="trade-url-input"
               />
             </div>
@@ -173,18 +210,21 @@ export default function Profile() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full mt-1 bg-background border border-border rounded px-3 py-2 text-sm font-mono focus:outline-none focus:border-primary"
+                className="w-full mt-1 bg-background border border-border rounded-md px-3 py-2 text-sm font-mono focus:outline-none focus:border-primary"
                 data-testid="email-input"
               />
             </div>
             <button
               onClick={handleSave}
               disabled={updateMutation.isPending}
-              className="w-full bg-primary text-primary-foreground py-2 rounded font-mono text-sm hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="w-full bg-primary text-primary-foreground py-2 rounded-md font-mono text-sm hover:opacity-90 transition-opacity disabled:opacity-50"
               data-testid="save-profile-btn"
             >
               {saved ? "Saved!" : updateMutation.isPending ? "Saving..." : "Save Changes"}
             </button>
+            {saveError && (
+              <p className="text-xs font-mono text-destructive">{saveError}</p>
+            )}
           </div>
 
           <div className="border-t border-border pt-4 text-xs font-mono text-muted-foreground space-y-1">

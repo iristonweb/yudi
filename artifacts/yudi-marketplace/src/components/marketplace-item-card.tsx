@@ -1,0 +1,108 @@
+import { Link } from "wouter";
+import type { MarketplaceItem } from "@workspace/api-client-react";
+import { splitMarketHashName } from "@/lib/market-hash";
+
+const CDN_BASE = "https://community.cloudflare.steamstatic.com/economy/image";
+
+function iconUrl(full: string | null | undefined): string | null {
+  if (!full) return null;
+  if (full.startsWith("http")) return full;
+  return `${CDN_BASE}/${full}`;
+}
+
+function conditionLabel(c: string | null | undefined): string {
+  if (!c) return "";
+  return c
+    .split("_")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+interface MarketplaceItemCardProps {
+  item: MarketplaceItem;
+  tradeDisplay: "all" | "bot" | "p2p";
+  onBuy(item: MarketplaceItem): void;
+}
+
+export default function MarketplaceItemCard({
+  item,
+  tradeDisplay,
+  onBuy,
+}: MarketplaceItemCardProps) {
+  const { title, subtitle } = splitMarketHashName(item.marketHashName);
+  const wear = conditionLabel(item.condition);
+  const img = iconUrl(item.iconUrl);
+  const priceBot = item.previewBotTotal;
+  const priceP2p = item.previewP2pTotal;
+  const priceMain =
+    tradeDisplay === "p2p" ? priceP2p : tradeDisplay === "bot" ? priceBot : priceBot;
+
+  return (
+    <div
+      className="market-card group rounded-2xl border border-border/80 overflow-hidden"
+      data-testid={`item-card-${item.id}`}
+    >
+      <Link href={`/items/${item.id}`}>
+        <div className="relative aspect-[4/3] flex items-center justify-center p-6 cursor-pointer overflow-hidden">
+          <div className="absolute inset-0 market-card-glow opacity-50 group-hover:opacity-90 transition-opacity" />
+          {img ? (
+            <img
+              src={img}
+              alt={item.marketHashName}
+              className="relative z-10 w-44 h-44 object-contain group-hover:scale-110 transition-transform duration-300 drop-shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+              onError={(e) => {
+                (e.target as HTMLImageElement).style.display = "none";
+              }}
+            />
+          ) : (
+            <span className="relative z-10 text-xs text-muted-foreground font-mono">
+              No image
+            </span>
+          )}
+          <div className="absolute top-3 left-3">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground bg-background/70 px-2 py-1 rounded-md border border-border/60">
+              {item.weaponCategory}
+            </span>
+          </div>
+          <div className="absolute top-3 right-3 flex gap-1.5">
+            <span className="text-[11px] font-mono px-2 py-1 rounded-md border text-primary bg-primary/10 border-primary/30">
+              BOT ${priceBot.toFixed(0)}
+            </span>
+            <span className="text-[11px] font-mono px-2 py-1 rounded-md border text-amber-300 bg-amber-500/10 border-amber-500/30">
+              P2P ${priceP2p.toFixed(0)}
+            </span>
+          </div>
+        </div>
+      </Link>
+      <div className="p-4 border-t border-border/70 space-y-2">
+        <div>
+          <p className="font-semibold text-sm leading-tight">{title}</p>
+          <p className="text-xs text-muted-foreground font-mono">
+            {[subtitle, wear].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        <div className="flex items-center justify-between pt-1 gap-2">
+          <div className="font-mono font-bold text-primary text-sm">
+            {tradeDisplay === "all" ? (
+              <span>
+                ${priceBot.toFixed(2)}{" "}
+                <span className="text-amber-300 text-xs font-normal">
+                  / ${priceP2p.toFixed(2)} P2P
+                </span>
+              </span>
+            ) : (
+              <span>${priceMain.toFixed(2)}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="text-xs font-mono bg-primary/15 text-primary px-3 py-1.5 rounded-md border border-primary/25 hover:bg-primary hover:text-primary-foreground transition-colors shrink-0"
+            onClick={() => onBuy(item)}
+          >
+            Buy
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

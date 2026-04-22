@@ -26,6 +26,26 @@ function assertUrlLike(name: string, value: string | undefined): void {
   }
 }
 
+function assertProductionDatabaseUrl(value: string | undefined): void {
+  if (!hasValue(value)) {
+    throw new Error("DATABASE_URL is required");
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value as string);
+  } catch (err) {
+    throw new Error(
+      `DATABASE_URL must be a valid URL (${err instanceof Error ? err.message : String(err)})`,
+    );
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1") {
+    throw new Error(
+      "DATABASE_URL must point to a managed external Postgres in production (localhost is not reachable from Vercel)",
+    );
+  }
+}
+
 export function validateCriticalEnv(): void {
   if (process.env.NODE_ENV === "test") return;
   const mustValidate =
@@ -43,7 +63,5 @@ export function validateCriticalEnv(): void {
 
   assertUrlLike("FRONTEND_URL", process.env.FRONTEND_URL);
 
-  if (!hasValue(process.env.DATABASE_URL)) {
-    throw new Error("DATABASE_URL is required");
-  }
+  assertProductionDatabaseUrl(process.env.DATABASE_URL);
 }

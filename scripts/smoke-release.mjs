@@ -34,6 +34,12 @@ await assertEndpoint("API health", "/api/healthz", (body) => {
   }
 });
 
+await assertEndpoint("API readiness", "/api/readyz", (body) => {
+  if (!body || body.status !== "ready") {
+    throw new Error("ready payload mismatch");
+  }
+});
+
 await assertEndpoint("Marketplace items", "/api/v1/items?limit=1", (body) => {
   if (!body || !Array.isArray(body.items) || typeof body.total !== "number") {
     throw new Error("items payload mismatch");

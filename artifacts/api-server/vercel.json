@@ -1,5 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "cd ../.. && pnpm install",
-  "buildCommand": "pnpm run build"
+  "buildCommand": "cd ../.. && pnpm --filter @workspace/api-server run build"
 }

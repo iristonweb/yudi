@@ -1,4 +1,8 @@
-import { type Request, type Response, type NextFunction } from "express";
+import {
+  type Request,
+  type Response as ExpressResponse,
+  type NextFunction,
+} from "express";
 import { logger } from "../lib/logger.js";
 
 interface RateLimitOptions {
@@ -16,7 +20,7 @@ export function createRateLimit(options: RateLimitOptions) {
 
   return function rateLimit(
     req: Request,
-    res: Response,
+    res: ExpressResponse,
     next: NextFunction,
   ): void {
     const key =
@@ -78,7 +82,7 @@ async function consumeDistributedLimit(
   options: RateLimitOptions,
 ): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
   const scopedKey = `ratelimit:${options.windowMs}:${options.max}:${key}`;
-  const response: globalThis.Response = await fetch(`${kvApiUrl}/pipeline`, {
+  const kvResponse = await fetch(`${kvApiUrl}/pipeline`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${kvApiToken}`,
@@ -91,11 +95,11 @@ async function consumeDistributedLimit(
     ]),
   });
 
-  if (!response.ok) {
-    throw new Error(`KV pipeline failed: ${response.status}`);
+  if (!kvResponse.ok) {
+    throw new Error(`KV pipeline failed: ${kvResponse.status}`);
   }
 
-  const payload = (await response.json()) as Array<{ result?: unknown }>;
+  const payload = (await kvResponse.json()) as Array<{ result?: unknown }>;
   const count = Number(payload[0]?.result ?? 0);
   const pttlMs = Number(payload[2]?.result ?? options.windowMs);
 

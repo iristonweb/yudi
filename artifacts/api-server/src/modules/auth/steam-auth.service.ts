@@ -11,6 +11,11 @@ export interface SteamOpenIdParams {
   claimedId?: string;
 }
 
+/** Result of posting the assertion back to Steam (`check_authentication`). */
+export type OpenIdVerifyResult =
+  | { ok: true }
+  | { ok: false; reason: "invalid" | "transport" };
+
 const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
 
 const STEAM_IS_VALID_REGEX = /is_valid\s*:\s*true/i;
@@ -48,7 +53,7 @@ export class SteamAuthService {
    * OpenID 2.0: POST all openid.* params back to Steam with mode check_authentication.
    * Required so the callback cannot be forged.
    */
-  async verifyOpenIdAssertion(req: Request): Promise<boolean> {
+  async verifyOpenIdAssertion(req: Request): Promise<OpenIdVerifyResult> {
     const body = new URLSearchParams();
     for (const [key, value] of Object.entries(req.query)) {
       if (!key.startsWith("openid.")) continue;
@@ -61,6 +66,7 @@ export class SteamAuthService {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15_000);
     let steamHttpResponse: FetchHttpResponse;
+    let text: string;
     try {
       steamHttpResponse = (await globalThis.fetch(STEAM_OPENID_ENDPOINT, {
         method: "POST",
@@ -68,18 +74,18 @@ export class SteamAuthService {
         body,
         signal: controller.signal,
       })) as FetchHttpResponse;
+      text = await steamHttpResponse.text();
     } catch (err) {
       logger.warn(
         { err: err instanceof Error ? err.message : String(err) },
         "Steam OpenID check_authentication request failed",
       );
-      return false;
+      return { ok: false, reason: "transport" };
     } finally {
       clearTimeout(timeoutId);
     }
-    const text = await steamHttpResponse.text();
-    const ok = STEAM_IS_VALID_REGEX.test(text);
-    if (!ok) {
+    const valid = STEAM_IS_VALID_REGEX.test(text);
+    if (!valid) {
       logger.warn(
         {
           httpStatus: steamHttpResponse.status,
@@ -87,8 +93,9 @@ export class SteamAuthService {
         },
         "Steam OpenID check_authentication response not valid",
       );
+      return { ok: false, reason: "invalid" };
     }
-    return ok;
+    return { ok: true };
   }
 
   async findOrCreateUser(steamId: string, profile?: SteamProfile) {

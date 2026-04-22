@@ -1,4 +1,5 @@
 import { type Request, type Response, type NextFunction } from "express";
+import { logger } from "../lib/logger.js";
 
 interface RateLimitOptions {
   windowMs: number;
@@ -6,6 +7,9 @@ interface RateLimitOptions {
 }
 
 const store = new Map<string, { count: number; resetAt: number }>();
+const kvApiUrl = process.env.KV_REST_API_URL?.trim();
+const kvApiToken = process.env.KV_REST_API_TOKEN?.trim();
+const hasDistributedKv = Boolean(kvApiUrl && kvApiToken);
 
 export function createRateLimit(options: RateLimitOptions) {
   const { windowMs, max } = options;
@@ -17,27 +21,92 @@ export function createRateLimit(options: RateLimitOptions) {
   ): void {
     const key =
       req.ip ?? req.headers["x-forwarded-for"]?.toString() ?? "unknown";
-    const now = Date.now();
-    const entry = store.get(key);
+    void (async () => {
+      const result = hasDistributedKv
+        ? await consumeDistributedLimit(key, options)
+        : consumeInMemoryLimit(key, options);
 
-    if (!entry || now > entry.resetAt) {
-      store.set(key, { count: 1, resetAt: now + windowMs });
+      if (!result.allowed) {
+        res.status(429).json({
+          error: "Too many requests",
+          code: "RATE_LIMITED",
+          retryAfter: result.retryAfterSeconds,
+        });
+        return;
+      }
       next();
-      return;
-    }
+    })().catch((err) => {
+      logger.warn({ err }, "Rate limiter failed; fallback to memory store");
+      const result = consumeInMemoryLimit(key, options);
+      if (!result.allowed) {
+        res.status(429).json({
+          error: "Too many requests",
+          code: "RATE_LIMITED",
+          retryAfter: result.retryAfterSeconds,
+        });
+        return;
+      }
+      next();
+    });
+  };
+}
 
-    entry.count += 1;
+function consumeInMemoryLimit(
+  key: string,
+  options: RateLimitOptions,
+): { allowed: boolean; retryAfterSeconds: number } {
+  const now = Date.now();
+  const entry = store.get(key);
 
-    if (entry.count > max) {
-      res.status(429).json({
-        error: "Too many requests",
-        code: "RATE_LIMITED",
-        retryAfter: Math.ceil((entry.resetAt - now) / 1000),
-      });
-      return;
-    }
+  if (!entry || now > entry.resetAt) {
+    store.set(key, { count: 1, resetAt: now + options.windowMs });
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
 
-    next();
+  entry.count += 1;
+  if (entry.count > options.max) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.ceil((entry.resetAt - now) / 1000),
+    };
+  }
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+async function consumeDistributedLimit(
+  key: string,
+  options: RateLimitOptions,
+): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+  const scopedKey = `ratelimit:${options.windowMs}:${options.max}:${key}`;
+  const response = await fetch(`${kvApiUrl}/pipeline`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${kvApiToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify([
+      ["INCR", scopedKey],
+      ["PEXPIRE", scopedKey, `${options.windowMs}`, "NX"],
+      ["PTTL", scopedKey],
+    ]),
+  });
+
+  if (!response.ok) {
+    throw new Error(`KV pipeline failed: ${response.status}`);
+  }
+
+  const payload = (await response.json()) as Array<{ result?: unknown }>;
+  const count = Number(payload[0]?.result ?? 0);
+  const pttlMs = Number(payload[2]?.result ?? options.windowMs);
+
+  if (!Number.isFinite(count) || count <= options.max) {
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
+  const retryAfterMs = Number.isFinite(pttlMs) && pttlMs > 0 ? pttlMs : options.windowMs;
+  return {
+    allowed: false,
+    retryAfterSeconds: Math.ceil(retryAfterMs / 1000),
   };
 }
 

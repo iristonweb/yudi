@@ -8,7 +8,8 @@
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
     "db:push": "pnpm --filter @workspace/db run push",
-    "db:check": "pnpm --filter @workspace/scripts run check-db"
+    "db:check": "pnpm --filter @workspace/scripts run check-db",
+    "smoke:release": "node ./scripts/smoke-release.mjs"
   },
   "private": true,
   "engines": {

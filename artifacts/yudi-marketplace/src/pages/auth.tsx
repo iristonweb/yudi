@@ -1,22 +1,25 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { useGetSteamAuthUrl } from "@workspace/api-client-react";
-import { setToken } from "@/lib/auth";
+import {
+  getGetMeQueryKey,
+  useGetMe,
+  useGetSteamAuthUrl,
+} from "@workspace/api-client-react";
 import Layout from "@/components/layout";
 
 export default function Auth() {
   const [, setLocation] = useLocation();
   const { data: steamAuthData } = useGetSteamAuthUrl();
+  const { data: me } = useGetMe({
+    query: {
+      queryKey: getGetMeQueryKey(),
+      retry: false,
+    },
+  });
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const token = params.get("token");
-
-    if (token) {
-      setToken(token);
-      setLocation("/");
-    }
 
     const authError = params.get("error");
     if (authError) {
@@ -27,12 +30,16 @@ export default function Auth() {
           "Could not reach the database. Check API env (DATABASE_URL, SSL) and that migrations were applied.",
         CALLBACK_FAILED: "Login could not be completed. Please try again.",
         AUTH_FAILED: "Steam authentication failed. Please try again.",
+        STEAM_VERIFY_FAILED:
+          "Could not verify sign-in with Steam (network or timeout). Please try again.",
       };
       setError(
         messages[authError] ?? "Steam authentication failed. Please try again.",
       );
+      return;
     }
-  }, [setLocation]);
+    if (me) setLocation("/");
+  }, [me, setLocation]);
 
   const handleSteamLogin = () => {
     if (steamAuthData?.url) {

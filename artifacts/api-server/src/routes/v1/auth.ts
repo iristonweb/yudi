@@ -13,39 +13,117 @@ import { eq } from "drizzle-orm";
 import { AppError, NotFoundError } from "../../core/errors.js";
 import { getPublicRequestOrigin } from "../../core/request-origin.js";
 import { logger } from "../../lib/logger.js";
+import {
+  getSessionCookieDomain,
+  getSessionCookieName,
+  getSessionSameSite,
+  getSessionTtlSeconds,
+  shouldUseSecureCookies,
+} from "../../modules/auth/session-cookie.js";
 
 const router = Router();
 
 function getFrontendBaseUrl(): string {
   const raw = process.env.FRONTEND_URL?.trim();
-  const base =
-    raw && raw.length > 0 ? raw : "http://localhost:5174";
+  if (!raw) {
+    throw new AppError(
+      "FRONTEND_URL_NOT_CONFIGURED",
+      "FRONTEND_URL must be configured for Steam authentication redirects",
+      500,
+    );
+  }
+  const base = raw;
   return base.replace(/\/$/, "");
 }
 
-/** Express may surface duplicate query keys as string[]. */
+const PG_SQLSTATE = /^[0-9A-Z]{5}$/;
+
+/** Walk `cause` chain (Drizzle/pg often nest the driver error). */
+function collectErrorChain(err: unknown, maxDepth = 10): unknown[] {
+  const out: unknown[] = [];
+  let cur: unknown = err;
+  let depth = 0;
+  const seen = new Set<unknown>();
+  while (cur != null && depth < maxDepth) {
+    if (seen.has(cur)) break;
+    seen.add(cur);
+    out.push(cur);
+    depth += 1;
+    if (!cur || typeof cur !== "object") break;
+    const c = (cur as { cause?: unknown }).cause;
+    if (c === undefined) break;
+    cur = c;
+  }
+  return out;
+}
+
 /** Postgres / pg / network errors from findOrCreateUser — surface a clearer UI code. */
 function isLikelyDatabaseError(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  const e = err as Record<string, unknown>;
-  const code = e.code;
-  if (typeof code === "string") {
-    if (/^[0-9A-Z]{5}$/.test(code)) return true;
+  for (const e of collectErrorChain(err)) {
+    if (!e || typeof e !== "object") continue;
+    const rec = e as Record<string, unknown>;
+    const code = rec.code;
+    if (typeof code === "string") {
+      if (PG_SQLSTATE.test(code)) return true;
+      if (
+        ["ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "ECONNRESET"].includes(code)
+      ) {
+        return true;
+      }
+    }
+    const severity = rec.severity;
+    if (typeof severity === "string" && /ERROR|FATAL|PANIC/i.test(severity)) {
+      return true;
+    }
+    const msg = e instanceof Error ? e.message : String(e);
     if (
-      ["ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "ECONNRESET"].includes(code)
+      /ssl|certificate|self-signed|TLS|ECONNREFUSED|timeout|connection terminated|password authentication failed|relation .* does not exist|duplicate key|violates .* constraint|deadlock|could not connect|server closed the connection|pg_hba|postgres/i.test(
+        msg,
+      )
     ) {
       return true;
     }
   }
-  const msg = err instanceof Error ? err.message : String(err);
-  if (
-    /ssl|certificate|self-signed|TLS|ECONNREFUSED|timeout|connection terminated|password authentication failed/i.test(
-      msg,
-    )
-  ) {
-    return true;
-  }
   return false;
+}
+
+function firstPgErrorCode(err: unknown): string | undefined {
+  for (const e of collectErrorChain(err)) {
+    if (!e || typeof e !== "object") continue;
+    const code = (e as Record<string, unknown>).code;
+    if (typeof code === "string" && PG_SQLSTATE.test(code)) return code;
+  }
+  return undefined;
+}
+
+function steamCallbackErrorLogFields(err: unknown): Record<string, unknown> {
+  const base: Record<string, unknown> = {
+    message: err instanceof Error ? err.message : String(err),
+    name: err instanceof Error ? err.name : undefined,
+    pgCode: firstPgErrorCode(err),
+    errorChain: collectErrorChain(err).map((e) =>
+      e instanceof Error ? e.message : String(e),
+    ),
+  };
+  if (err instanceof Error && err.stack && process.env.NODE_ENV !== "production") {
+    base.stack = err.stack;
+  }
+  if (
+    err &&
+    typeof err === "object" &&
+    "code" in err &&
+    (err as { code?: unknown }).code !== undefined
+  ) {
+    base.code = String((err as { code: unknown }).code);
+  }
+  return base;
+}
+
+function requestIdFrom(req: Request): string | undefined {
+  const raw = req.headers["x-request-id"];
+  if (typeof raw === "string" && raw.trim()) return raw;
+  if (Array.isArray(raw) && raw[0]?.trim()) return raw[0];
+  return undefined;
 }
 
 function firstQueryString(query: Request["query"], key: string): string | undefined {
@@ -72,6 +150,7 @@ function safeSteamAuthRedirectError(
     return;
   }
   try {
+    clearSessionCookie(res);
     res.redirect(
       302,
       `${getFrontendBaseUrl()}/auth?error=${encodeURIComponent(code)}`,
@@ -91,10 +170,15 @@ function safeSteamAuthRedirectSuccess(
     return;
   }
   try {
-    res.redirect(
-      302,
-      `${getFrontendBaseUrl()}/auth?token=${encodeURIComponent(token)}`,
-    );
+    res.cookie(getSessionCookieName(), token, {
+      httpOnly: true,
+      secure: shouldUseSecureCookies(),
+      sameSite: getSessionSameSite(),
+      domain: getSessionCookieDomain(),
+      path: "/",
+      maxAge: getSessionTtlSeconds() * 1000,
+    });
+    res.redirect(302, `${getFrontendBaseUrl()}/auth`);
   } catch (redirErr) {
     next(redirErr instanceof Error ? redirErr : new Error(String(redirErr)));
   }
@@ -104,6 +188,7 @@ router.get("/steam/url", strictRateLimit, (req, res, next) => {
   const { protocol, host } = getPublicRequestOrigin(req);
   const returnUrl = `${protocol}://${host}/api/v1/auth/steam/callback`;
   try {
+    getFrontendBaseUrl();
     const url = steamAuthService.getAuthUrl(returnUrl);
     res.json({ url });
   } catch (err) {
@@ -128,9 +213,15 @@ router.get("/steam/callback", strictRateLimit, (req, res, next) => {
         return;
       }
 
-      const verified = await steamAuthService.verifyOpenIdAssertion(req);
-      if (!verified) {
-        safeSteamAuthRedirectError(res, next, "AUTH_FAILED");
+      const verifyResult = await steamAuthService.verifyOpenIdAssertion(req);
+      if (!verifyResult.ok) {
+        safeSteamAuthRedirectError(
+          res,
+          next,
+          verifyResult.reason === "transport"
+            ? "STEAM_VERIFY_FAILED"
+            : "AUTH_FAILED",
+        );
         return;
       }
 
@@ -170,14 +261,8 @@ router.get("/steam/callback", strictRateLimit, (req, res, next) => {
       try {
         logger.error(
           {
-            message: err instanceof Error ? err.message : String(err),
-            name: err instanceof Error ? err.name : undefined,
-            ...(err &&
-            typeof err === "object" &&
-            "code" in err &&
-            (err as { code?: unknown }).code !== undefined
-              ? { code: String((err as { code: unknown }).code) }
-              : {}),
+            ...steamCallbackErrorLogFields(err),
+            requestId: requestIdFrom(req),
           },
           "Steam callback failed",
         );
@@ -216,8 +301,19 @@ router.get("/me", requireAuth, async (req, res, next) => {
   }
 });
 
-router.post("/logout", requireAuth, (_req, res) => {
+router.post("/logout", (_req, res) => {
+  clearSessionCookie(res);
   res.json({ success: true, message: "Logged out" });
 });
+
+function clearSessionCookie(res: Response): void {
+  res.clearCookie(getSessionCookieName(), {
+    httpOnly: true,
+    secure: shouldUseSecureCookies(),
+    sameSite: getSessionSameSite(),
+    domain: getSessionCookieDomain(),
+    path: "/",
+  });
+}
 
 export default router;

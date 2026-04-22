@@ -7,6 +7,7 @@ router.get("/", (_req, res) => {
   res.json({
     service: "api",
     health: "/api/healthz",
+    readiness: "/api/readyz",
     api: "/api/v1",
     favicon: "/favicon.svg",
   });

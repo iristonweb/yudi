@@ -1,6 +1,7 @@
 import { type Request, type Response, type NextFunction } from "express";
 import { UnauthorizedError } from "../core/errors.js";
 import { verifyToken, type JwtPayload } from "../lib/jwt.js";
+import { getSessionCookieName } from "../modules/auth/session-cookie.js";
 
 declare global {
   namespace Express {
@@ -15,14 +16,11 @@ export function requireAuth(
   _res: Response,
   next: NextFunction,
 ): void {
-  const authHeader = req.headers.authorization;
-
-  if (!authHeader?.startsWith("Bearer ")) {
-    next(new UnauthorizedError("Missing or invalid Authorization header"));
+  const token = resolveAuthToken(req);
+  if (!token) {
+    next(new UnauthorizedError("Missing session token"));
     return;
   }
-
-  const token = authHeader.slice(7);
 
   try {
     req.user = verifyToken(token);
@@ -37,14 +35,11 @@ export function optionalAuth(
   _res: Response,
   next: NextFunction,
 ): void {
-  const authHeader = req.headers.authorization;
-
-  if (!authHeader?.startsWith("Bearer ")) {
+  const token = resolveAuthToken(req);
+  if (!token) {
     next();
     return;
   }
-
-  const token = authHeader.slice(7);
 
   try {
     req.user = verifyToken(token);
@@ -53,4 +48,15 @@ export function optionalAuth(
   }
 
   next();
+}
+
+function resolveAuthToken(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith("Bearer ")) {
+    return authHeader.slice(7);
+  }
+
+  const cookies = req.cookies as Record<string, string | undefined> | undefined;
+  const cookieToken = cookies?.[getSessionCookieName()];
+  return cookieToken?.trim() ? cookieToken : null;
 }

@@ -24,8 +24,18 @@ function base64UrlDecode(data: string): string {
   ).toString();
 }
 
-const SECRET = process.env.SESSION_SECRET ?? "dev-secret-change-in-production";
 const EXPIRES_IN = 7 * 24 * 60 * 60; // 7 days in seconds
+
+function getSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET?.trim();
+  if (!secret) {
+    throw new Error("SESSION_SECRET is not configured");
+  }
+  if (process.env.NODE_ENV === "production" && secret.length < 32) {
+    throw new Error("SESSION_SECRET must be at least 32 characters in production");
+  }
+  return secret;
+}
 
 export function signToken(payload: Omit<JwtPayload, "iat" | "exp">): string {
   const now = Math.floor(Date.now() / 1000);
@@ -38,8 +48,9 @@ export function signToken(payload: Omit<JwtPayload, "iat" | "exp">): string {
   const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const body = base64UrlEncode(JSON.stringify(fullPayload));
   const signingInput = `${header}.${body}`;
+  const secret = getSessionSecret();
 
-  const signature = createHmac("sha256", SECRET)
+  const signature = createHmac("sha256", secret)
     .update(signingInput)
     .digest("base64url");
 
@@ -54,7 +65,8 @@ export function verifyToken(token: string): JwtPayload {
 
   const [header, body, signature] = parts;
   const signingInput = `${header}.${body}`;
-  const expectedSig = createHmac("sha256", SECRET)
+  const secret = getSessionSecret();
+  const expectedSig = createHmac("sha256", secret)
     .update(signingInput)
     .digest("base64url");
 

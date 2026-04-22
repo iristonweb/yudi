@@ -2,6 +2,9 @@ import "./load-env.js";
 import app from "./app.js";
 import { logger } from "./lib/logger.js";
 import { isVercelRuntime } from "./runtime.js";
+import { validateCriticalEnv } from "./config/validate-env.js";
+
+validateCriticalEnv();
 
 // Vercel: default export is the Express app (see Express on Vercel). Local/Docker: `node dist/index.mjs`.
 // Only call listen() when we have PORT and are not on Vercel. If system env is stripped so isVercelRuntime()

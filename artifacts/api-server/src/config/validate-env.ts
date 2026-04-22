@@ -1,0 +1,49 @@
+import { URL } from "node:url";
+
+function hasValue(value: string | undefined): boolean {
+  return Boolean(value && value.trim().length > 0);
+}
+
+function isEnabled(value: string | undefined): boolean {
+  if (!value) return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized === "1" || normalized === "true";
+}
+
+function assertUrlLike(name: string, value: string | undefined): void {
+  if (!hasValue(value)) {
+    throw new Error(`${name} is required`);
+  }
+  try {
+    const parsed = new URL(value as string);
+    if (!/^https?:$/.test(parsed.protocol)) {
+      throw new Error(`${name} must start with http:// or https://`);
+    }
+  } catch (err) {
+    throw new Error(
+      `${name} must be a valid absolute URL (${err instanceof Error ? err.message : String(err)})`,
+    );
+  }
+}
+
+export function validateCriticalEnv(): void {
+  if (process.env.NODE_ENV === "test") return;
+  const mustValidate =
+    process.env.NODE_ENV === "production" ||
+    isEnabled(process.env.STRICT_ENV_VALIDATION);
+
+  if (!mustValidate) return;
+
+  if (!hasValue(process.env.SESSION_SECRET)) {
+    throw new Error("SESSION_SECRET is required");
+  }
+  if ((process.env.SESSION_SECRET?.trim().length ?? 0) < 32) {
+    throw new Error("SESSION_SECRET must be at least 32 characters");
+  }
+
+  assertUrlLike("FRONTEND_URL", process.env.FRONTEND_URL);
+
+  if (!hasValue(process.env.DATABASE_URL)) {
+    throw new Error("DATABASE_URL is required");
+  }
+}

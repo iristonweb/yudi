@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Menu } from "lucide-react";
-import { getGetMeQueryKey, useGetMe } from "@workspace/api-client-react";
+import { getGetMeQueryKey, useGetMe, useLogout } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { clearToken, hasStoredAuthToken } from "@/lib/auth";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ interface LayoutProps {
 
 export default function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
+  const queryClient = useQueryClient();
   const { data: user } = useGetMe({
     query: {
       queryKey: getGetMeQueryKey(),
@@ -19,6 +21,7 @@ export default function Layout({ children }: LayoutProps) {
       retry: false,
     },
   });
+  const logout = useLogout();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const navLinks = [
@@ -29,8 +32,13 @@ export default function Layout({ children }: LayoutProps) {
   ];
 
   const handleLogout = () => {
-    clearToken();
-    window.location.href = "/";
+    logout.mutate(undefined, {
+      onSettled: () => {
+        clearToken();
+        void queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+        window.location.href = "/";
+      },
+    });
   };
 
   return (
@@ -114,9 +122,10 @@ export default function Layout({ children }: LayoutProps) {
                 <button
                   type="button"
                   onClick={handleLogout}
+                  disabled={logout.isPending}
                   className="text-xs font-mono text-muted-foreground hover:text-destructive transition-colors"
                 >
-                  Logout
+                  {logout.isPending ? "Logging out..." : "Logout"}
                 </button>
               </div>
             ) : (

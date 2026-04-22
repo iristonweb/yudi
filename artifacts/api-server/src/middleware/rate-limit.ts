@@ -78,7 +78,7 @@ async function consumeDistributedLimit(
   options: RateLimitOptions,
 ): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
   const scopedKey = `ratelimit:${options.windowMs}:${options.max}:${key}`;
-  const response = await fetch(`${kvApiUrl}/pipeline`, {
+  const response: globalThis.Response = await fetch(`${kvApiUrl}/pipeline`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${kvApiToken}`,

@@ -10,6 +10,12 @@ interface RateLimitOptions {
   max: number;
 }
 
+interface KvHttpResponse {
+  ok: boolean;
+  status: number;
+  json(): Promise<Array<{ result?: unknown }>>;
+}
+
 const store = new Map<string, { count: number; resetAt: number }>();
 const kvApiUrl = process.env.KV_REST_API_URL?.trim();
 const kvApiToken = process.env.KV_REST_API_TOKEN?.trim();
@@ -82,7 +88,7 @@ async function consumeDistributedLimit(
   options: RateLimitOptions,
 ): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
   const scopedKey = `ratelimit:${options.windowMs}:${options.max}:${key}`;
-  const kvResponse = await fetch(`${kvApiUrl}/pipeline`, {
+  const kvResponse = (await fetch(`${kvApiUrl}/pipeline`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${kvApiToken}`,
@@ -93,13 +99,13 @@ async function consumeDistributedLimit(
       ["PEXPIRE", scopedKey, `${options.windowMs}`, "NX"],
       ["PTTL", scopedKey],
     ]),
-  });
+  })) as unknown as KvHttpResponse;
 
   if (!kvResponse.ok) {
     throw new Error(`KV pipeline failed: ${kvResponse.status}`);
   }
 
-  const payload = (await kvResponse.json()) as Array<{ result?: unknown }>;
+  const payload = await kvResponse.json();
   const count = Number(payload[0]?.result ?? 0);
   const pttlMs = Number(payload[2]?.result ?? options.windowMs);
 

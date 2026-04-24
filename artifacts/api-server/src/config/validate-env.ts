@@ -46,6 +46,23 @@ function assertProductionDatabaseUrl(value: string | undefined): void {
   }
 }
 
+function assertAdminUserIds(raw: string | undefined): void {
+  if (!hasValue(raw)) {
+    throw new Error(
+      "ADMIN_USER_IDS is required in production (comma-separated positive user IDs)",
+    );
+  }
+  const parsed = (raw ?? "")
+    .split(",")
+    .map((part) => parseInt(part.trim(), 10))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  if (parsed.length === 0) {
+    throw new Error(
+      "ADMIN_USER_IDS must include at least one positive integer user ID",
+    );
+  }
+}
+
 export function validateCriticalEnv(): void {
   if (process.env.NODE_ENV === "test") return;
   const mustValidate =
@@ -64,6 +81,7 @@ export function validateCriticalEnv(): void {
   assertUrlLike("FRONTEND_URL", process.env.FRONTEND_URL);
 
   assertProductionDatabaseUrl(process.env.DATABASE_URL);
+  assertAdminUserIds(process.env.ADMIN_USER_IDS);
 
   const allowInMemoryRateLimit = isEnabled(process.env.ALLOW_IN_MEMORY_RATE_LIMIT);
   if (!allowInMemoryRateLimit) {

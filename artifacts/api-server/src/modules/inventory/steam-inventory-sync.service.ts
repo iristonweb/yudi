@@ -42,8 +42,16 @@ interface SteamInventoryResponse {
 /** Explicit fetch response contract to avoid `Response` type collisions in build env. */
 interface FetchHttpResponse {
   readonly status: number;
+  readonly statusText?: string;
   json(): Promise<unknown>;
 }
+
+type SyncFetchFailureSource =
+  | "steam_upstream_http"
+  | "steam_payload_unsuccessful"
+  | "steam_payload_invalid_json"
+  | "steam_timeout"
+  | "steam_network";
 
 interface SyncDiagnostics {
   pagesFetched: number;
@@ -394,6 +402,7 @@ class SteamInventorySyncService {
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
+    const upstreamPath = `/inventory/${input.steamId}/${input.appId}/${input.contextId}`;
     try {
       const response = (await globalThis.fetch(url, {
         method: "GET",
@@ -405,15 +414,40 @@ class SteamInventorySyncService {
           "STEAM_INVENTORY_FETCH_FAILED",
           `Steam inventory request failed with status ${response.status}`,
           502,
+          {
+            source: "steam_upstream_http" satisfies SyncFetchFailureSource,
+            upstreamStatus: response.status,
+            upstreamStatusText: response.statusText ?? null,
+            upstreamPath,
+          },
         );
       }
 
-      const payload = (await response.json()) as SteamInventoryResponse;
+      let payload: SteamInventoryResponse;
+      try {
+        payload = (await response.json()) as SteamInventoryResponse;
+      } catch (err) {
+        throw new AppError(
+          "STEAM_INVENTORY_FETCH_FAILED",
+          "Steam inventory endpoint returned an invalid JSON payload",
+          502,
+          {
+            source: "steam_payload_invalid_json" satisfies SyncFetchFailureSource,
+            upstreamPath,
+            reason: err instanceof Error ? err.message : String(err),
+          },
+        );
+      }
       if (payload.success !== 1) {
         throw new AppError(
           "STEAM_INVENTORY_FETCH_FAILED",
           "Steam inventory endpoint returned unsuccessful payload",
           502,
+          {
+            source: "steam_payload_unsuccessful" satisfies SyncFetchFailureSource,
+            upstreamPath,
+            steamSuccess: payload.success ?? null,
+          },
         );
       }
 
@@ -422,11 +456,18 @@ class SteamInventorySyncService {
       if (err instanceof AppError) {
         throw err;
       }
+      const isAbort = err instanceof Error && err.name === "AbortError";
       throw new AppError(
         "STEAM_INVENTORY_FETCH_FAILED",
-        "Failed to fetch Steam inventory",
+        isAbort
+          ? "Steam inventory request timed out while contacting Steam"
+          : "Failed to fetch Steam inventory",
         502,
         {
+          source: isAbort
+            ? ("steam_timeout" satisfies SyncFetchFailureSource)
+            : ("steam_network" satisfies SyncFetchFailureSource),
+          upstreamPath,
           reason: err instanceof Error ? err.message : String(err),
         },
       );

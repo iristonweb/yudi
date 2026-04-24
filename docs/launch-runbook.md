@@ -56,9 +56,25 @@
   - Production `DATABASE_URL` likely differs from the one used in local checks.
   - Re-check API env in Vercel and rerun deployment.
   - Run `pnpm db:check`; if it reports missing `items.pattern_index` or wallet tables, run `pnpm db:push` for that DB.
+- `Sync Steam Inventory` fails with `502`:
+  - Validate the exact request path: `GET /api/v1/inventory/{steamId}?refresh=true`.
+  - If API JSON contains `code=STEAM_INVENTORY_FETCH_FAILED`, inspect `details.source`:
+    - `steam_timeout` => upstream timeout or serverless duration pressure.
+    - `steam_upstream_http` => Steam endpoint returned >= 400.
+    - `steam_payload_unsuccessful` / `steam_payload_invalid_json` => Steam payload issue.
+    - `steam_network` => network/DNS/TLS connectivity issue from runtime to Steam.
+  - Use `details.requestId` (or `x-request-id` response header) to locate matching API runtime logs.
+  - Confirm Steam inventory visibility is Public for the account being synced.
 - Steam login redirects to `/auth?error=DATABASE_ERROR`:
   - API can reach Steam callback but fails on DB access in `findOrCreateUser`.
   - Verify `DATABASE_URL`, DB schema, and SSL requirements.
+
+## Admin Security Model
+
+- Admin API access is enforced by `requireAuth + requireAdmin`.
+- `requireAdmin` checks authenticated `userId` against `ADMIN_USER_IDS` (comma-separated allowlist).
+- There is no shared admin password endpoint in API routes.
+- `ADMIN_USER_IDS` must be set in production before deployment.
 
 ## Rollback Procedure
 

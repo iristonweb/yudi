@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { logger } from "../lib/logger.js";
 
 const router: IRouter = Router();
+const exposeDiagnosticDetails = process.env.NODE_ENV !== "production";
 
 router.get("/healthz", (_req, res) => {
   res.json({ status: "ok" });
@@ -31,11 +32,18 @@ router.get("/readyz", async (_req, res) => {
     );
     const missingTables = requiredTables.filter((table) => !existingTables.has(table));
     if (missingTables.length > 0) {
-      res.status(503).json({
+      const payload: {
+        status: "not_ready";
+        code: "DB_SCHEMA_MISMATCH";
+        missingTables?: readonly string[];
+      } = {
         status: "not_ready",
         code: "DB_SCHEMA_MISMATCH",
-        missingTables,
-      });
+      };
+      if (exposeDiagnosticDetails) {
+        payload.missingTables = missingTables;
+      }
+      res.status(503).json(payload);
       return;
     }
 
@@ -57,11 +65,18 @@ router.get("/readyz", async (_req, res) => {
       (column) => !existingColumns.has(column),
     );
     if (missingColumns.length > 0) {
-      res.status(503).json({
+      const payload: {
+        status: "not_ready";
+        code: "DB_SCHEMA_MISMATCH";
+        missingColumns?: string[];
+      } = {
         status: "not_ready",
         code: "DB_SCHEMA_MISMATCH",
-        missingColumns: missingColumns.map((column) => `items.${column}`),
-      });
+      };
+      if (exposeDiagnosticDetails) {
+        payload.missingColumns = missingColumns.map((column) => `items.${column}`);
+      }
+      res.status(503).json(payload);
       return;
     }
 
@@ -79,11 +94,18 @@ router.get("/readyz", async (_req, res) => {
       .filter(([, value]) => value !== true)
       .map(([key]) => key);
     if (missingPrivileges.length > 0) {
-      res.status(503).json({
+      const payload: {
+        status: "not_ready";
+        code: "DB_PERMISSION_MISMATCH";
+        missingPrivileges?: string[];
+      } = {
         status: "not_ready",
         code: "DB_PERMISSION_MISMATCH",
-        missingPrivileges,
-      });
+      };
+      if (exposeDiagnosticDetails) {
+        payload.missingPrivileges = missingPrivileges;
+      }
+      res.status(503).json(payload);
       return;
     }
 

@@ -9,6 +9,7 @@ import {
 import { and, eq, lte, or } from "drizzle-orm";
 import { logger } from "../../lib/logger.js";
 import { walletService } from "../wallet/wallet.service.js";
+import { notificationService } from "../notifications/notification.service.js";
 
 const BASE_RETRY_DELAY_MS = 10_000;
 
@@ -145,6 +146,11 @@ export class TradeExecutorService {
         payload: { steamTradeOfferId: steamOfferId },
       });
     });
+    await notificationService.notify({
+      userId: trade.buyerId,
+      title: "Steam offer sent",
+      message: `Trade #${trade.id}: offer ${steamOfferId} has been sent for confirmation.`,
+    });
   }
 
   private async executeWithdrawalJob(withdrawalId: number) {
@@ -172,6 +178,11 @@ export class TradeExecutorService {
           updatedAt: new Date(),
         })
         .where(eq(itemsTable.id, withdrawal.itemId));
+    });
+    await notificationService.notify({
+      userId: withdrawal.userId,
+      title: "Withdrawal sent",
+      message: `Withdrawal #${withdrawal.id}: offer ${steamOfferId} was sent.`,
     });
   }
 
@@ -217,6 +228,11 @@ export class TradeExecutorService {
         referenceId: `trade-sale-${trade.id}`,
         tradeId: trade.id,
         metadata: "credited after trade completion",
+      });
+      await notificationService.notify({
+        userId: trade.sellerId,
+        title: "Trade completed",
+        message: `Trade #${trade.id} completed. Funds were credited to your balance.`,
       });
     }
     return true;

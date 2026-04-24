@@ -24,8 +24,11 @@ export default function WalletPage() {
   const [balance, setBalance] = useState<BalanceResponse | null>(null);
   const [ledger, setLedger] = useState<LedgerResponse["entries"]>([]);
   const [depositAmount, setDepositAmount] = useState("100");
+  const [depositMethod, setDepositMethod] = useState("card");
   const [payoutAmount, setPayoutAmount] = useState("50");
+  const [payoutMethod, setPayoutMethod] = useState("card");
   const [destination, setDestination] = useState("****1234");
+  const [twoFactorCode, setTwoFactorCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -63,15 +66,39 @@ export default function WalletPage() {
     }
   };
 
+  const createRealisticDeposit = async () => {
+    setError(null);
+    try {
+      const intent = await apiFetch<{ intentId: string }>("/v1/wallet/deposit/intent", {
+        method: "POST",
+        body: JSON.stringify({
+          amount: Number(depositAmount),
+          method: depositMethod,
+        }),
+      });
+      await apiFetch("/v1/wallet/deposit/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          intentId: intent.intentId,
+          providerReference: `manual-confirm-${Date.now()}`,
+        }),
+      });
+      await loadWallet();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Deposit failed");
+    }
+  };
+
   const requestPayout = async () => {
     setError(null);
     try {
       await apiFetch("/v1/payouts", {
         method: "POST",
         body: JSON.stringify({
-          method: "card",
+          method: payoutMethod,
           amount: Number(payoutAmount),
           destinationMasked: destination,
+          twoFactorCode,
         }),
       });
       await loadWallet();
@@ -113,14 +140,29 @@ export default function WalletPage() {
 
         <div className="grid md:grid-cols-2 gap-4">
           <div className="market-panel p-4 space-y-3">
-            <h2 className="font-semibold">Mock Deposit</h2>
+            <h2 className="font-semibold">Deposit (card/paypal/crypto)</h2>
             <input
               value={depositAmount}
               onChange={(e) => setDepositAmount(e.target.value)}
               className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
             />
-            <button className="w-full bg-primary text-primary-foreground rounded py-2" onClick={runMockDeposit}>
-              Add Funds
+            <select
+              value={depositMethod}
+              onChange={(e) => setDepositMethod(e.target.value)}
+              className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
+            >
+              <option value="card">card</option>
+              <option value="paypal">paypal</option>
+              <option value="crypto">crypto</option>
+            </select>
+            <button
+              className="w-full bg-primary text-primary-foreground rounded py-2"
+              onClick={createRealisticDeposit}
+            >
+              Create Deposit
+            </button>
+            <button className="w-full border border-border rounded py-2" onClick={runMockDeposit}>
+              Add Mock Funds
             </button>
           </div>
           <div className="market-panel p-4 space-y-3">
@@ -131,11 +173,25 @@ export default function WalletPage() {
               className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
               placeholder="Amount"
             />
+            <select
+              value={payoutMethod}
+              onChange={(e) => setPayoutMethod(e.target.value)}
+              className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
+            >
+              <option value="card">card</option>
+              <option value="crypto">crypto</option>
+            </select>
             <input
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
               className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
               placeholder="Destination"
+            />
+            <input
+              value={twoFactorCode}
+              onChange={(e) => setTwoFactorCode(e.target.value)}
+              className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
+              placeholder="2FA code (if enabled)"
             />
             <button className="w-full bg-primary text-primary-foreground rounded py-2" onClick={requestPayout}>
               Create Payout

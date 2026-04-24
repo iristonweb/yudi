@@ -1,12 +1,14 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { payoutRequestsTable } from "@workspace/db/schema";
+import { payoutRequestsTable, usersTable } from "@workspace/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { requireAuth } from "../../middleware/auth.js";
-import { ValidationError } from "../../core/errors.js";
+import { AppError, ValidationError } from "../../core/errors.js";
 import { walletService } from "../../modules/wallet/wallet.service.js";
 import { captureRiskSignal } from "../../middleware/risk-signal.js";
 import { defaultRateLimit, strictRateLimit } from "../../middleware/rate-limit.js";
+import { twoFactorService } from "../../modules/security/two-factor.service.js";
+import { notificationService } from "../../modules/notifications/notification.service.js";
 
 const router = Router();
 
@@ -51,6 +53,43 @@ router.post("/", requireAuth, strictRateLimit, captureRiskSignal, async (req, re
     if (!destinationMasked) {
       throw new ValidationError("destinationMasked is required");
     }
+    const enforceCompliance =
+      process.env.NODE_ENV !== "test" &&
+      process.env.ENFORCE_CASHOUT_COMPLIANCE?.trim().toLowerCase() !== "false";
+    const user = enforceCompliance
+      ? await db.query.usersTable.findFirst({
+          where: eq(usersTable.id, req.user!.userId),
+        })
+      : null;
+    if (enforceCompliance) {
+      if (!user) {
+        throw new AppError("USER_NOT_FOUND", "User not found", 404);
+      }
+      if (user.kycStatus !== "verified") {
+        throw new AppError(
+          "KYC_REQUIRED",
+          "KYC verification is required before cashout",
+          403,
+        );
+      }
+      if (!user.emailVerified) {
+        throw new AppError(
+          "EMAIL_NOT_VERIFIED",
+          "Verify your email before creating payout requests",
+          403,
+        );
+      }
+      if (user.twoFactorEnabled) {
+        const providedCode = typeof body.twoFactorCode === "string" ? body.twoFactorCode : "";
+        if (!(await twoFactorService.verifyChallenge(user.id, providedCode))) {
+          throw new AppError(
+            "TWO_FACTOR_REQUIRED",
+            "Valid 2FA code is required for payout",
+            403,
+          );
+        }
+      }
+    }
 
     await walletService.debitAvailable({
       userId: req.user!.userId,
@@ -70,6 +109,18 @@ router.post("/", requireAuth, strictRateLimit, captureRiskSignal, async (req, re
         destinationMasked,
       })
       .returning();
+
+    await notificationService.notify({
+      userId: req.user!.userId,
+      title: "Cashout request created",
+      message: `Payout #${created!.id} is queued for ${amount.toFixed(2)} USD.`,
+    });
+    await notificationService.notifyEmail({
+      userId: req.user!.userId,
+      to: user?.email ?? undefined,
+      title: "Payout request queued",
+      message: `Your payout request #${created!.id} has been queued for review.`,
+    });
 
     res.status(201).json({
       id: created!.id,

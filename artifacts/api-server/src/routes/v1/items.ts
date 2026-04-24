@@ -12,7 +12,7 @@ import { defaultRateLimit, strictRateLimit } from "../../middleware/rate-limit.j
 
 const router = Router();
 
-type SortKey = "price_asc" | "price_desc" | "name_asc";
+type SortKey = "price_asc" | "price_desc" | "name_asc" | "newest";
 
 function normalizeCategoryValue(value: string): string {
   return value
@@ -117,6 +117,9 @@ router.get("/", defaultRateLimit, async (req, res, next) => {
     const floatMax = Number(req.query.floatMax ?? Number.NaN);
     const patternIndex = Number(req.query.patternIndex ?? Number.NaN);
     const sticker = typeof req.query.sticker === "string" ? req.query.sticker.trim() : "";
+    const rarity = typeof req.query.rarity === "string" ? req.query.rarity.trim() : "";
+    const priceMin = Number(req.query.priceMin ?? Number.NaN);
+    const priceMax = Number(req.query.priceMax ?? Number.NaN);
 
     const conditions = [eq(itemsTable.status, "available")];
 
@@ -175,10 +178,21 @@ router.get("/", defaultRateLimit, async (req, res, next) => {
           m.stickers.some((v) => String(v).toLowerCase().includes(lowered)),
         );
       }
+      if (rarity) {
+        const rarityLower = rarity.toLowerCase();
+        mapped = mapped.filter((m) => (m.rarity ?? "").toLowerCase().includes(rarityLower));
+      }
+      if (!Number.isNaN(priceMin)) {
+        mapped = mapped.filter((m) => m.previewBotTotal >= priceMin);
+      }
+      if (!Number.isNaN(priceMax)) {
+        mapped = mapped.filter((m) => m.previewBotTotal <= priceMax);
+      }
 
       const sortFn = (a: (typeof mapped)[0], b: (typeof mapped)[0]) => {
         if (sort === "price_asc") return a.previewBotTotal - b.previewBotTotal;
         if (sort === "price_desc") return b.previewBotTotal - a.previewBotTotal;
+        if (sort === "newest") return b.id - a.id;
         return a.marketHashName.localeCompare(b.marketHashName);
       };
       mapped.sort(sortFn);

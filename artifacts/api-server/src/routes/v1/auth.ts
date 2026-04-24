@@ -22,6 +22,9 @@ import {
   getSessionTtlSeconds,
   shouldUseSecureCookies,
 } from "../../modules/auth/session-cookie.js";
+import { emailVerificationService } from "../../modules/auth/email-verification.service.js";
+import { notificationService } from "../../modules/notifications/notification.service.js";
+import { twoFactorService } from "../../modules/security/two-factor.service.js";
 
 const router = Router();
 
@@ -306,6 +309,109 @@ router.get("/me", requireAuth, async (req, res, next) => {
       createdAt: user.createdAt,
       tradeUrl: user.tradeUrl,
       email: user.email,
+      emailVerified: user.emailVerified,
+      twoFactorEnabled: user.twoFactorEnabled,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/email/request-verification", requireAuth, strictRateLimit, async (req, res, next) => {
+  try {
+    const body = req.body as Record<string, unknown>;
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new AppError("INVALID_EMAIL", "A valid email is required", 422);
+    }
+    const { code, expiresAt } = await emailVerificationService.requestCode(
+      req.user!.userId,
+      email,
+    );
+    await notificationService.notifyEmail({
+      userId: req.user!.userId,
+      to: email,
+      title: "Email verification code",
+      message: `Your verification code is ${code}. It expires in 10 minutes.`,
+    });
+    res.status(201).json({
+      status: "sent",
+      expiresAt: new Date(expiresAt).toISOString(),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/email/verify", requireAuth, strictRateLimit, async (req, res, next) => {
+  try {
+    const body = req.body as Record<string, unknown>;
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const code = typeof body.code === "string" ? body.code.trim() : "";
+    if (!email || !code) {
+      throw new AppError("INVALID_VERIFICATION_PAYLOAD", "email and code are required", 422);
+    }
+    const verified = await emailVerificationService.verifyCode(
+      req.user!.userId,
+      email,
+      code,
+    );
+    if (!verified) {
+      throw new AppError("INVALID_VERIFICATION_CODE", "Code is invalid or expired", 422);
+    }
+    const [updated] = await db
+      .update(usersTable)
+      .set({
+        email,
+        emailVerified: true,
+        updatedAt: new Date(),
+      })
+      .where(eq(usersTable.id, req.user!.userId))
+      .returning();
+    await notificationService.notify({
+      userId: req.user!.userId,
+      title: "Email verified",
+      message: "Your email was successfully verified and linked to your account.",
+    });
+    res.json({
+      success: true,
+      email: updated?.email ?? email,
+      emailVerified: true,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/2fa/challenge", requireAuth, strictRateLimit, async (req, res, next) => {
+  try {
+    const body = req.body as Record<string, unknown>;
+    const enabled = body.enabled;
+    if (typeof enabled === "boolean") {
+      await twoFactorService.setEnabled(req.user!.userId, enabled);
+      await notificationService.notify({
+        userId: req.user!.userId,
+        title: enabled ? "2FA enabled" : "2FA disabled",
+        message: enabled
+          ? "Two-factor auth is now required for sensitive actions."
+          : "Two-factor auth has been disabled.",
+      });
+      res.json({ enabled });
+      return;
+    }
+
+    if (!(await twoFactorService.isEnabled(req.user!.userId))) {
+      throw new AppError("TWO_FACTOR_DISABLED", "2FA is not enabled", 409);
+    }
+    const challenge = await twoFactorService.createChallenge(req.user!.userId);
+    await notificationService.notifyEmail({
+      userId: req.user!.userId,
+      title: "2FA challenge",
+      message: `Your 2FA code is ${challenge.code}. It expires in 5 minutes.`,
+    });
+    res.json({
+      status: "sent",
+      expiresAt: new Date(challenge.expiresAt).toISOString(),
     });
   } catch (err) {
     next(err);

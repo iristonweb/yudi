@@ -138,6 +138,12 @@ function normalizeInspectUrl(
     .replace(/%d%/g, "0");
 }
 
+function normalizeIconUrl(icon: string | undefined): string | null {
+  if (!icon) return null;
+  if (/^https?:\/\//i.test(icon)) return icon;
+  return `https://community.cloudflare.steamstatic.com/economy/image/${icon}`;
+}
+
 function normalizeInventoryItem(
   steamId: string,
   asset: SteamInventoryAsset,
@@ -160,7 +166,7 @@ function normalizeInventoryItem(
     assetId: asset.assetid,
     steamItemId: asset.classid,
     marketHashName,
-    iconUrl: description?.icon_url_large ?? description?.icon_url ?? null,
+    iconUrl: normalizeIconUrl(description?.icon_url_large ?? description?.icon_url),
     inspectUrl: normalizeInspectUrl(inspectAction?.link, steamId, asset.assetid),
     condition: parseConditionFromHashName(marketHashName),
     rarity: rarityTag?.name?.trim() || null,

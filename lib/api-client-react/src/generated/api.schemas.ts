@@ -47,6 +47,8 @@ export interface UserProfile {
   createdAt: string;
   tradeUrl?: string | null;
   email?: string | null;
+  emailVerified: boolean;
+  twoFactorEnabled: boolean;
 }
 
 export interface AuthResponse {
@@ -663,6 +665,9 @@ export type ListMarketplaceItemsParams = {
   floatMax?: number;
   patternIndex?: number;
   sticker?: string;
+  rarity?: string;
+  priceMin?: number;
+  priceMax?: number;
   limit?: number;
   offset?: number;
 };
@@ -674,6 +679,7 @@ export const ListMarketplaceItemsSort = {
   price_asc: "price_asc",
   price_desc: "price_desc",
   name_asc: "name_asc",
+  newest: "newest",
 } as const;
 
 export type ListCatalogItemsParams = {

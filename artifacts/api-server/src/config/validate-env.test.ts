@@ -36,6 +36,7 @@ describe("validateCriticalEnv", () => {
     process.env.SESSION_SECRET = "a".repeat(40);
     process.env.FRONTEND_URL = "https://market.example.com";
     process.env.DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/yudi";
+    process.env.ADMIN_USER_IDS = "1";
     process.env.KV_REST_API_URL = "https://kv.example.com";
     process.env.KV_REST_API_TOKEN = "token";
 
@@ -48,6 +49,7 @@ describe("validateCriticalEnv", () => {
     process.env.FRONTEND_URL = "https://market.example.com";
     process.env.DATABASE_URL =
       "postgresql://postgres:postgres@db.example.com:5432/yudi?sslmode=require";
+    process.env.ADMIN_USER_IDS = "1";
     process.env.KV_REST_API_URL = "https://kv.example.com";
     process.env.KV_REST_API_TOKEN = "token";
 
@@ -60,6 +62,7 @@ describe("validateCriticalEnv", () => {
     process.env.FRONTEND_URL = "https://market.example.com";
     process.env.DATABASE_URL =
       "postgresql://postgres:postgres@db.example.com:5432/yudi?sslmode=require";
+    process.env.ADMIN_USER_IDS = "1";
     delete process.env.KV_REST_API_URL;
     delete process.env.KV_REST_API_TOKEN;
 
@@ -72,6 +75,7 @@ describe("validateCriticalEnv", () => {
     process.env.FRONTEND_URL = "https://market.example.com";
     process.env.DATABASE_URL =
       "postgresql://postgres:postgres@db.example.com:5432/yudi?sslmode=require";
+    process.env.ADMIN_USER_IDS = "1";
     process.env.ALLOW_IN_MEMORY_RATE_LIMIT = "true";
     delete process.env.KV_REST_API_URL;
     delete process.env.KV_REST_API_TOKEN;

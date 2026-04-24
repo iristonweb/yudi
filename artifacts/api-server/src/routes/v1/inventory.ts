@@ -4,8 +4,18 @@ import { defaultRateLimit } from "../../middleware/rate-limit.js";
 import { AppError, ForbiddenError, ValidationError } from "../../core/errors.js";
 import { steamInventorySyncService } from "../../modules/inventory/steam-inventory-sync.service.js";
 import { logger } from "../../lib/logger.js";
+import { botInventorySyncService } from "../../modules/inventory/bot-inventory-sync.service.js";
 
 const router = Router();
+
+router.post("/bots/sync", requireAuth, defaultRateLimit, async (req, res, next) => {
+  try {
+    const result = await botInventorySyncService.syncBots();
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
 
 function requestIdFrom(req: { headers: Record<string, unknown> }): string | null {
   const raw = req.headers["x-request-id"];

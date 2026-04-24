@@ -6,6 +6,28 @@ import { requireAuth } from "../../middleware/auth.js";
 import { ForbiddenError, ValidationError } from "../../core/errors.js";
 import { walletService } from "../../modules/wallet/wallet.service.js";
 import { defaultRateLimit, strictRateLimit } from "../../middleware/rate-limit.js";
+import { notificationService } from "../../modules/notifications/notification.service.js";
+
+const depositIntents = new Map<
+  string,
+  {
+    userId: number;
+    amount: number;
+    method: "card" | "paypal" | "crypto";
+    createdAt: number;
+    status: "created" | "confirmed";
+  }
+>();
+const DEPOSIT_INTENT_TTL_MS = 30 * 60_000;
+
+function pruneExpiredDepositIntents(): void {
+  const now = Date.now();
+  for (const [intentId, intent] of depositIntents.entries()) {
+    if (intent.createdAt + DEPOSIT_INTENT_TTL_MS < now) {
+      depositIntents.delete(intentId);
+    }
+  }
+}
 
 const router = Router();
 
@@ -75,8 +97,90 @@ router.post("/deposit/mock", requireAuth, strictRateLimit, async (req, res, next
       referenceId: `mock-deposit-${req.user!.userId}-${Date.now()}`,
       metadata: "mock deposit endpoint",
     });
+    await notificationService.notify({
+      userId: req.user!.userId,
+      title: "Balance topped up",
+      message: `Mock deposit of ${amount.toFixed(2)} USD credited.`,
+    });
     const snapshot = await walletService.getSnapshot(req.user!.userId);
     res.status(201).json(snapshot);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/deposit/intent", requireAuth, strictRateLimit, async (req, res, next) => {
+  try {
+    pruneExpiredDepositIntents();
+    const body = req.body as Record<string, unknown>;
+    const amount = Number(body.amount ?? 0);
+    const method = body.method;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new ValidationError("amount must be a positive number");
+    }
+    if (method !== "card" && method !== "paypal" && method !== "crypto") {
+      throw new ValidationError("method must be card, paypal, or crypto");
+    }
+    const intentId = `dep_${req.user!.userId}_${Date.now()}`;
+    depositIntents.set(intentId, {
+      userId: req.user!.userId,
+      amount,
+      method,
+      createdAt: Date.now(),
+      status: "created",
+    });
+    res.status(201).json({
+      intentId,
+      method,
+      amount,
+      status: "created",
+      checkoutUrl: `/wallet/checkout/${intentId}`,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/deposit/confirm", requireAuth, strictRateLimit, async (req, res, next) => {
+  try {
+    pruneExpiredDepositIntents();
+    const body = req.body as Record<string, unknown>;
+    const intentId = typeof body.intentId === "string" ? body.intentId.trim() : "";
+    const providerReference =
+      typeof body.providerReference === "string" ? body.providerReference.trim() : "";
+    if (!intentId) {
+      throw new ValidationError("intentId is required");
+    }
+    const intent = depositIntents.get(intentId);
+    if (!intent || intent.userId !== req.user!.userId) {
+      throw new ValidationError("deposit intent not found");
+    }
+    if (intent.createdAt + DEPOSIT_INTENT_TTL_MS < Date.now()) {
+      depositIntents.delete(intentId);
+      throw new ValidationError("deposit intent expired");
+    }
+    if (intent.status === "confirmed") {
+      throw new ValidationError("deposit intent already confirmed");
+    }
+    intent.status = "confirmed";
+    await walletService.creditAvailable({
+      userId: req.user!.userId,
+      amount: intent.amount,
+      kind: "deposit",
+      referenceId: providerReference || intentId,
+      metadata: `deposit confirmed via ${intent.method}`,
+    });
+    await notificationService.notify({
+      userId: req.user!.userId,
+      title: "Deposit confirmed",
+      message: `${intent.amount.toFixed(2)} USD credited via ${intent.method}.`,
+    });
+    const snapshot = await walletService.getSnapshot(req.user!.userId);
+    res.status(201).json({
+      ...snapshot,
+      depositIntentId: intentId,
+      method: intent.method,
+    });
   } catch (err) {
     next(err);
   }

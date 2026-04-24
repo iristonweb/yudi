@@ -46,8 +46,10 @@
 9. Confirm admin queue and metrics endpoints:
    - `GET /api/v1/admin/queue`
    - `GET /api/v1/ops/metrics`
+   - `GET /api/v1/ops/metrics/prometheus`
 10. Confirm wallet/payout flow:
-   - `POST /api/v1/wallet/deposit/mock`
+   - `POST /api/v1/wallet/deposit/intent`
+   - `POST /api/v1/wallet/deposit/confirm`
    - `POST /api/v1/payouts`
 
 ## Troubleshooting Fast Path

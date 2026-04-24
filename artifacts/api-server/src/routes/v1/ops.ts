@@ -12,7 +12,10 @@ import { eq } from "drizzle-orm";
 import { requireAuth } from "../../middleware/auth.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { strictRateLimit } from "../../middleware/rate-limit.js";
-import { getMetricsSnapshot } from "../../modules/observability/metrics.js";
+import {
+  getMetricsSnapshot,
+  renderPrometheusMetrics,
+} from "../../modules/observability/metrics.js";
 
 const router = Router();
 
@@ -75,5 +78,16 @@ router.get("/metrics", strictRateLimit, requireAuth, requireAdmin, async (_req, 
     next(err);
   }
 });
+
+router.get(
+  "/metrics/prometheus",
+  strictRateLimit,
+  requireAuth,
+  requireAdmin,
+  (_req, res) => {
+    res.type("text/plain; version=0.0.4");
+    res.send(renderPrometheusMetrics());
+  },
+);
 
 export default router;

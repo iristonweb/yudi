@@ -45,5 +45,6 @@ lazyMount("/support", () => import("./support.js"));
 lazyMount("/notifications", () => import("./notifications.js"));
 lazyMount("/admin", () => import("./admin.js"));
 lazyMount("/ops", () => import("./ops.js"));
+lazyMount("/legal", () => import("./legal.js"));
 
 export default v1;

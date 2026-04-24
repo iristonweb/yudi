@@ -42,12 +42,16 @@ export default function Layout({ children }: LayoutProps) {
   const primaryNavLinks = [
     { href: "/", label: "Marketplace" },
     { href: "/trades", label: "Trades" },
+    { href: "/cabinet", label: "Cabinet" },
     { href: "/seller", label: "Seller" },
     { href: "/wallet", label: "Wallet" },
   ];
   const operationsNavLinks = [
     { href: "/withdrawals", label: "Withdrawals" },
     { href: "/pricing", label: "Pricing" },
+    { href: "/notifications", label: "Notifications" },
+    { href: "/support", label: "Support" },
+    { href: "/legal", label: "Legal" },
   ];
   const mobileNavLinks = [...primaryNavLinks, ...operationsNavLinks];
 
@@ -219,6 +223,10 @@ export default function Layout({ children }: LayoutProps) {
         <p className="text-xs font-mono text-muted-foreground">
           YUDI ARENA // High-velocity CS2 Skin Trading Interface
         </p>
+        <div className="mt-2 flex justify-center gap-4 text-xs font-mono text-muted-foreground">
+          <Link href="/legal">Privacy & Terms</Link>
+          <Link href="/support">Support</Link>
+        </div>
       </footer>
     </div>
   );

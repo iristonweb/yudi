@@ -18,6 +18,10 @@ import Auth from "@/pages/auth";
 import WalletPage from "@/pages/wallet";
 import SellerPage from "@/pages/seller";
 import AdminPage from "@/pages/admin";
+import SupportPage from "@/pages/support";
+import NotificationsPage from "@/pages/notifications";
+import LegalPage from "@/pages/legal";
+import CabinetPage from "@/pages/cabinet";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -39,7 +43,11 @@ function Router() {
       <Route path="/pricing" component={Pricing} />
       <Route path="/wallet" component={WalletPage} />
       <Route path="/seller" component={SellerPage} />
+      <Route path="/cabinet" component={CabinetPage} />
       <Route path="/admin" component={AdminPage} />
+      <Route path="/support" component={SupportPage} />
+      <Route path="/notifications" component={NotificationsPage} />
+      <Route path="/legal" component={LegalPage} />
       <Route path="/profile" component={Profile} />
       <Route path="/auth" component={Auth} />
       <Route component={NotFound} />

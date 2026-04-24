@@ -74,6 +74,8 @@ router.get("/:userId", requireAuth, defaultRateLimit, async (req, res, next) => 
       trustScore: user.trustScore,
       kycStatus: user.kycStatus,
       isActive: user.isActive,
+      emailVerified: user.emailVerified,
+      twoFactorEnabled: user.twoFactorEnabled,
       createdAt: user.createdAt,
       ...(req.user?.userId === userId
         ? {
@@ -101,7 +103,7 @@ router.patch("/:userId", requireAuth, strictRateLimit, async (req, res, next) =>
       .update(usersTable)
       .set({
         ...(tradeUrl !== undefined ? { tradeUrl } : {}),
-        ...(email !== undefined ? { email } : {}),
+        ...(email !== undefined ? { email, emailVerified: false } : {}),
         updatedAt: new Date(),
       })
       .where(eq(usersTable.id, userId))
@@ -119,6 +121,8 @@ router.patch("/:userId", requireAuth, strictRateLimit, async (req, res, next) =>
       trustScore: updated.trustScore,
       kycStatus: updated.kycStatus,
       isActive: updated.isActive,
+      emailVerified: updated.emailVerified,
+      twoFactorEnabled: updated.twoFactorEnabled,
       createdAt: updated.createdAt,
       tradeUrl: updated.tradeUrl,
       email: updated.email,

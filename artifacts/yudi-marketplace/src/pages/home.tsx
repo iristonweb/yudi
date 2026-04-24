@@ -27,6 +27,7 @@ const SORT_OPTIONS = [
   { value: ListMarketplaceItemsSort.price_asc, label: "Цена ↑" },
   { value: ListMarketplaceItemsSort.price_desc, label: "Цена ↓" },
   { value: ListMarketplaceItemsSort.name_asc, label: "Название" },
+  { value: "newest", label: "Новизна" },
 ] as const;
 
 const CATEGORY_OPTIONS = [
@@ -56,16 +57,41 @@ export default function Home() {
   );
   const [buyItem, setBuyItem] = useState<MarketplaceItem | null>(null);
   const [syncInProgress, setSyncInProgress] = useState(false);
+  const [priceMin, setPriceMin] = useState("");
+  const [priceMax, setPriceMax] = useState("");
+  const [wearFilter, setWearFilter] = useState("");
+  const [rarityFilter, setRarityFilter] = useState("");
 
   const listParams = useMemo(
     () => ({
       search: search.trim() || undefined,
       sort,
       category: typeFilter === "all" ? undefined : typeFilter,
+      priceMin: priceMin ? Number(priceMin) : undefined,
+      priceMax: priceMax ? Number(priceMax) : undefined,
+      floatMax:
+        wearFilter === "factory_new"
+          ? 0.07
+          : wearFilter === "minimal_wear"
+          ? 0.15
+          : wearFilter === "field_tested"
+          ? 0.38
+          : undefined,
+      floatMin:
+        wearFilter === "minimal_wear"
+          ? 0.07
+          : wearFilter === "field_tested"
+          ? 0.15
+          : wearFilter === "well_worn"
+          ? 0.38
+          : wearFilter === "battle_scarred"
+          ? 0.45
+          : undefined,
+      rarity: rarityFilter || undefined,
       limit: 48,
       offset: 0,
     }),
-    [search, sort, typeFilter],
+    [search, sort, typeFilter, priceMin, priceMax, wearFilter, rarityFilter],
   );
 
   const { data, isLoading, isError, error } = useListMarketplaceItems(listParams);
@@ -259,6 +285,38 @@ export default function Home() {
                 </option>
               ))}
             </select>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <input
+              value={priceMin}
+              onChange={(e) => setPriceMin(e.target.value)}
+              placeholder="Мин. цена"
+              className="bg-card border border-border rounded px-3 py-2 text-sm font-mono"
+            />
+            <input
+              value={priceMax}
+              onChange={(e) => setPriceMax(e.target.value)}
+              placeholder="Макс. цена"
+              className="bg-card border border-border rounded px-3 py-2 text-sm font-mono"
+            />
+            <select
+              value={wearFilter}
+              onChange={(e) => setWearFilter(e.target.value)}
+              className="bg-card border border-border rounded px-3 py-2 text-sm font-mono text-muted-foreground"
+            >
+              <option value="">Износ: любой</option>
+              <option value="factory_new">Factory New</option>
+              <option value="minimal_wear">Minimal Wear</option>
+              <option value="field_tested">Field-Tested</option>
+              <option value="well_worn">Well-Worn</option>
+              <option value="battle_scarred">Battle-Scarred</option>
+            </select>
+            <input
+              value={rarityFilter}
+              onChange={(e) => setRarityFilter(e.target.value)}
+              placeholder="Редкость"
+              className="bg-card border border-border rounded px-3 py-2 text-sm font-mono"
+            />
           </div>
 
           <div className="flex flex-wrap gap-2 items-center">

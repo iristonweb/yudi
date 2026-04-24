@@ -24,9 +24,11 @@ export const usersTable = pgTable("users", {
   displayName: text("display_name").notNull(),
   avatarUrl: text("avatar_url"),
   email: text("email"),
+  emailVerified: boolean("email_verified").notNull().default(false),
   trustScore: integer("trust_score").notNull().default(50),
   tradeUrl: text("trade_url"),
   kycStatus: kycStatusEnum("kyc_status").notNull().default("none"),
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
   isActive: boolean("is_active").notNull().default(true),
   dailyWithdrawLimit: numeric("daily_withdraw_limit", {
     precision: 12,

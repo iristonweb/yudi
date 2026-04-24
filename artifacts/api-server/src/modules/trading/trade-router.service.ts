@@ -7,6 +7,7 @@ import { logger } from "../../lib/logger.js";
 import { tradeExecutorService } from "./trade-executor.service.js";
 import { walletService } from "../wallet/wallet.service.js";
 import { riskEngineService } from "../risk/risk-engine.service.js";
+import { notificationService } from "../notifications/notification.service.js";
 
 export interface CreateTradeInput {
   buyerId: number;
@@ -147,6 +148,11 @@ export class TradeRouterService {
     });
 
     await tradeExecutorService.enqueueTradeExecution(trade!.id);
+    await notificationService.notify({
+      userId: input.buyerId,
+      title: "Trade created",
+      message: `Trade #${trade!.id} was created. Item is reserved and execution started.`,
+    });
 
     logger.info(
       {

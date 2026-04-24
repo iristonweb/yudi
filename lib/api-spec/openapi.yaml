@@ -503,7 +503,7 @@ paths:
           name: sort
           schema:
             type: string
-            enum: [price_asc, price_desc, name_asc]
+            enum: [price_asc, price_desc, name_asc, newest]
             default: price_asc
         - in: query
           name: category
@@ -526,6 +526,18 @@ paths:
           name: sticker
           schema:
             type: string
+        - in: query
+          name: rarity
+          schema:
+            type: string
+        - in: query
+          name: priceMin
+          schema:
+            type: number
+        - in: query
+          name: priceMax
+          schema:
+            type: number
         - in: query
           name: limit
           schema:
@@ -1538,6 +1550,10 @@ components:
         email:
           type: string
           nullable: true
+        emailVerified:
+          type: boolean
+        twoFactorEnabled:
+          type: boolean
       required:
         - id
         - steamId
@@ -1546,6 +1562,8 @@ components:
         - kycStatus
         - isActive
         - createdAt
+        - emailVerified
+        - twoFactorEnabled
 
     UpdateUserRequest:
       type: object

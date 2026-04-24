@@ -9,6 +9,7 @@ import { hasStoredAuthToken } from "@/lib/auth";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
+import { apiFetch } from "@/lib/http";
 
 const KYC_COLORS: Record<string, string> = {
   none: "text-muted-foreground bg-muted/20 border-border",
@@ -30,6 +31,8 @@ export default function Profile() {
   const [email, setEmail] = useState("");
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [emailCode, setEmailCode] = useState("");
+  const [authMessage, setAuthMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -123,6 +126,51 @@ export default function Profile() {
         },
       }
     );
+  };
+
+  const requestEmailVerification = async () => {
+    try {
+      if (!email) {
+        setSaveError("Set email first.");
+        return;
+      }
+      await apiFetch("/v1/auth/email/request-verification", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      });
+      setAuthMessage("Verification code sent to your email notifications.");
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not send email code");
+    }
+  };
+
+  const verifyEmailCode = async () => {
+    try {
+      await apiFetch("/v1/auth/email/verify", {
+        method: "POST",
+        body: JSON.stringify({ email, code: emailCode }),
+      });
+      setAuthMessage("Email verified.");
+      setEmailCode("");
+      void refetch();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Verification failed");
+    }
+  };
+
+  const toggle2fa = async () => {
+    try {
+      await apiFetch("/v1/auth/2fa/challenge", {
+        method: "POST",
+        body: JSON.stringify({ enabled: !user.twoFactorEnabled }),
+      });
+      setAuthMessage(
+        !user.twoFactorEnabled ? "2FA enabled." : "2FA disabled.",
+      );
+      void refetch();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not toggle 2FA");
+    }
   };
 
   return (
@@ -220,6 +268,44 @@ export default function Profile() {
                 className="w-full mt-1 bg-background border border-border rounded-md px-3 py-2 text-sm font-mono focus:outline-none focus:border-primary"
                 data-testid="email-input"
               />
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void requestEmailVerification()}
+                  className="text-xs border border-primary/40 rounded px-2 py-1"
+                >
+                  Send verification code
+                </button>
+                <input
+                  type="text"
+                  value={emailCode}
+                  onChange={(e) => setEmailCode(e.target.value)}
+                  placeholder="6-digit code"
+                  className="bg-background border border-border rounded-md px-2 py-1 text-xs font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => void verifyEmailCode()}
+                  className="text-xs border border-primary/40 rounded px-2 py-1"
+                >
+                  Verify email
+                </button>
+              </div>
+              <p className="text-[11px] font-mono text-muted-foreground mt-1">
+                Email status: {user.emailVerified ? "verified" : "not verified"}
+              </p>
+            </div>
+            <div className="rounded border border-border p-3 bg-background/40">
+              <p className="text-xs font-mono text-muted-foreground mb-2">
+                Two-factor authentication (critical actions)
+              </p>
+              <button
+                type="button"
+                onClick={() => void toggle2fa()}
+                className="text-xs border border-primary/40 rounded px-3 py-1"
+              >
+                {user.twoFactorEnabled ? "Disable 2FA" : "Enable 2FA"}
+              </button>
             </div>
             <button
               onClick={handleSave}
@@ -231,6 +317,9 @@ export default function Profile() {
             </button>
             {saveError && (
               <p className="text-xs font-mono text-destructive">{saveError}</p>
+            )}
+            {authMessage && (
+              <p className="text-xs font-mono text-emerald-400">{authMessage}</p>
             )}
           </div>
 

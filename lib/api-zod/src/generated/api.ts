@@ -45,6 +45,8 @@ export const GetMeResponse = zod.object({
   createdAt: zod.coerce.date(),
   tradeUrl: zod.string().nullish(),
   email: zod.string().nullish(),
+  emailVerified: zod.boolean(),
+  twoFactorEnabled: zod.boolean(),
 });
 
 /**
@@ -73,6 +75,8 @@ export const GetUserByIdResponse = zod.object({
   createdAt: zod.coerce.date(),
   tradeUrl: zod.string().nullish(),
   email: zod.string().nullish(),
+  emailVerified: zod.boolean(),
+  twoFactorEnabled: zod.boolean(),
 });
 
 /**
@@ -98,6 +102,8 @@ export const UpdateUserResponse = zod.object({
   createdAt: zod.coerce.date(),
   tradeUrl: zod.string().nullish(),
   email: zod.string().nullish(),
+  emailVerified: zod.boolean(),
+  twoFactorEnabled: zod.boolean(),
 });
 
 /**
@@ -430,13 +436,16 @@ export const listMarketplaceItemsQueryOffsetDefault = 0;
 export const ListMarketplaceItemsQueryParams = zod.object({
   search: zod.coerce.string().optional(),
   sort: zod
-    .enum(["price_asc", "price_desc", "name_asc"])
+    .enum(["price_asc", "price_desc", "name_asc", "newest"])
     .default(listMarketplaceItemsQuerySortDefault),
   category: zod.coerce.string().optional(),
   floatMin: zod.coerce.number().optional(),
   floatMax: zod.coerce.number().optional(),
   patternIndex: zod.coerce.number().optional(),
   sticker: zod.coerce.string().optional(),
+  rarity: zod.coerce.string().optional(),
+  priceMin: zod.coerce.number().optional(),
+  priceMax: zod.coerce.number().optional(),
   limit: zod.coerce.number().default(listMarketplaceItemsQueryLimitDefault),
   offset: zod.coerce.number().default(listMarketplaceItemsQueryOffsetDefault),
 });

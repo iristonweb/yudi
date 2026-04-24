@@ -13,3 +13,4 @@ export * from "./kyc_reviews.js";
 export * from "./support_tickets.js";
 export * from "./notifications.js";
 export * from "./skin_catalog.js";
+export * from "./auth_challenges.js";

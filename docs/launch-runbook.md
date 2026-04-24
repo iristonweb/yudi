@@ -30,6 +30,7 @@
    - `artifacts/api-server/vercel.json` must use `buildCommand: pnpm run build`.
    - Local verification from repo root: `pnpm --filter @workspace/api-server run build`.
 2. Ensure DB schema is up to date (`pnpm db:push` against production DB).
+   - Run `pnpm db:check` from repo root against the same `DATABASE_URL` to verify required tables/enums/columns/privileges for wallet + seller flows.
    - If the API deployment fails with DB/auth callback errors, first verify `DATABASE_URL` is not pointing to `localhost`.
 3. Deploy API project.
 4. Validate API endpoints:
@@ -54,6 +55,7 @@
 - `healthz` is OK, but `/api/v1/items` returns 500:
   - Production `DATABASE_URL` likely differs from the one used in local checks.
   - Re-check API env in Vercel and rerun deployment.
+  - Run `pnpm db:check`; if it reports missing `items.pattern_index` or wallet tables, run `pnpm db:push` for that DB.
 - Steam login redirects to `/auth?error=DATABASE_ERROR`:
   - API can reach Steam callback but fails on DB access in `findOrCreateUser`.
   - Verify `DATABASE_URL`, DB schema, and SSL requirements.

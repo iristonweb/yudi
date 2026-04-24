@@ -1,6 +1,7 @@
 import { type Request, type Response, type NextFunction } from "express";
 import { AppError } from "./errors.js";
 import { logger } from "../lib/logger.js";
+import { mapKnownDbError } from "./db-error-mapper.js";
 
 export function errorHandler(
   err: Error,
@@ -8,11 +9,12 @@ export function errorHandler(
   res: Response,
   _next: NextFunction,
 ): void {
-  if (err instanceof AppError) {
-    res.status(err.statusCode).json({
-      error: err.message,
-      code: err.code,
-      ...(err.details ? { details: err.details } : {}),
+  const normalized = err instanceof AppError ? err : mapKnownDbError(err);
+  if (normalized) {
+    res.status(normalized.statusCode).json({
+      error: normalized.message,
+      code: normalized.code,
+      ...(normalized.details ? { details: normalized.details } : {}),
     });
     return;
   }

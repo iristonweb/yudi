@@ -1,11 +1,13 @@
 import { Router } from "express";
 import { tradeRouterService } from "../../modules/trading/trade-router.service.js";
 import { db } from "@workspace/db";
-import { tradesTable } from "@workspace/db/schema";
-import { eq, or, desc, count } from "drizzle-orm";
+import { tradeEventsTable, tradesTable } from "@workspace/db/schema";
+import { and, eq, or, desc, count } from "drizzle-orm";
 import { requireAuth } from "../../middleware/auth.js";
-import { strictRateLimit } from "../../middleware/rate-limit.js";
+import { defaultRateLimit, strictRateLimit } from "../../middleware/rate-limit.js";
 import { NotFoundError, ForbiddenError, ValidationError } from "../../core/errors.js";
+import { tradeExecutorService } from "../../modules/trading/trade-executor.service.js";
+import { captureRiskSignal } from "../../middleware/risk-signal.js";
 
 const router = Router();
 
@@ -46,24 +48,43 @@ function parseCreateTradePayload(raw: unknown): {
   return { itemId, tradeType, idempotencyKey };
 }
 
-router.get("/", requireAuth, async (req, res, next) => {
+router.get("/", requireAuth, defaultRateLimit, async (req, res, next) => {
   try {
     const userId = req.user!.userId;
     const { limit, offset } = parsePagination(req.query.limit, req.query.offset);
+    const status = typeof req.query.status === "string" ? req.query.status.trim() : "";
 
     const userFilter = or(
       eq(tradesTable.buyerId, userId),
       eq(tradesTable.sellerId, userId),
     );
 
+    const whereClause = status
+      ? and(
+          userFilter,
+          eq(
+            tradesTable.status,
+            status as
+              | "pending"
+              | "offer_sent"
+              | "accepted"
+              | "declined"
+              | "cancelled"
+              | "completed"
+              | "failed"
+              | "expired",
+          ),
+        )
+      : userFilter;
+
     const [trades, totalResult] = await Promise.all([
       db.query.tradesTable.findMany({
-        where: userFilter,
+        where: whereClause,
         orderBy: [desc(tradesTable.createdAt)],
         limit,
         offset,
       }),
-      db.select({ count: count() }).from(tradesTable).where(userFilter),
+      db.select({ count: count() }).from(tradesTable).where(whereClause),
     ]);
 
     res.json({
@@ -75,7 +96,12 @@ router.get("/", requireAuth, async (req, res, next) => {
   }
 });
 
-router.post("/", requireAuth, strictRateLimit, async (req, res, next) => {
+router.post(
+  "/",
+  requireAuth,
+  captureRiskSignal,
+  strictRateLimit,
+  async (req, res, next) => {
   try {
     const { itemId, tradeType, idempotencyKey } = parseCreateTradePayload(req.body);
 
@@ -90,9 +116,10 @@ router.post("/", requireAuth, strictRateLimit, async (req, res, next) => {
   } catch (err) {
     next(err);
   }
-});
+},
+);
 
-router.get("/:tradeId", requireAuth, async (req, res, next) => {
+router.get("/:tradeId", requireAuth, defaultRateLimit, async (req, res, next) => {
   try {
     const tradeId = parseInt(String(req.params.tradeId), 10);
     if (!Number.isInteger(tradeId) || tradeId <= 0) {
@@ -113,6 +140,62 @@ router.get("/:tradeId", requireAuth, async (req, res, next) => {
     }
 
     res.json(mapTrade(trade));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/:tradeId/events", requireAuth, defaultRateLimit, async (req, res, next) => {
+  try {
+    const tradeId = parseInt(String(req.params.tradeId), 10);
+    if (!Number.isInteger(tradeId) || tradeId <= 0) {
+      throw new ValidationError("tradeId must be a positive integer");
+    }
+    const trade = await db.query.tradesTable.findFirst({
+      where: eq(tradesTable.id, tradeId),
+    });
+    if (!trade) throw new NotFoundError("Trade", tradeId);
+    if (trade.buyerId !== req.user!.userId && trade.sellerId !== req.user!.userId) {
+      throw new ForbiddenError("Access denied to this trade");
+    }
+    const events = await db.query.tradeEventsTable.findMany({
+      where: eq(tradeEventsTable.tradeId, tradeId),
+      orderBy: [desc(tradeEventsTable.createdAt)],
+      limit: 100,
+    });
+    res.json({
+      events: events.map((e) => ({
+        id: e.id,
+        eventType: e.eventType,
+        eventStatus: e.eventStatus,
+        actor: e.actor,
+        payload: e.payload,
+        createdAt: e.createdAt.toISOString(),
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/:tradeId/confirm", requireAuth, strictRateLimit, async (req, res, next) => {
+  try {
+    const tradeId = parseInt(String(req.params.tradeId), 10);
+    if (!Number.isInteger(tradeId) || tradeId <= 0) {
+      throw new ValidationError("tradeId must be a positive integer");
+    }
+    const trade = await db.query.tradesTable.findFirst({
+      where: eq(tradesTable.id, tradeId),
+    });
+    if (!trade) throw new NotFoundError("Trade", tradeId);
+    if (trade.buyerId !== req.user!.userId && trade.sellerId !== req.user!.userId) {
+      throw new ForbiddenError("Access denied to this trade");
+    }
+    await tradeExecutorService.markTradeCompleted(tradeId);
+    const updated = await db.query.tradesTable.findFirst({
+      where: eq(tradesTable.id, tradeId),
+    });
+    res.json(mapTrade(updated!));
   } catch (err) {
     next(err);
   }

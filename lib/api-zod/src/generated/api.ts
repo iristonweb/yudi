@@ -282,6 +282,59 @@ export const GetTradeByIdResponse = zod.object({
 });
 
 /**
+ * @summary List trade lifecycle events
+ */
+export const ListTradeEventsParams = zod.object({
+  tradeId: zod.coerce.number(),
+});
+
+export const ListTradeEventsResponse = zod.object({
+  events: zod.array(
+    zod.object({
+      id: zod.number(),
+      eventType: zod.string(),
+      eventStatus: zod.string(),
+      actor: zod.string(),
+      payload: zod.record(zod.string(), zod.unknown()).optional(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Confirm completed trade
+ */
+export const ConfirmTradeParams = zod.object({
+  tradeId: zod.coerce.number(),
+});
+
+export const ConfirmTradeResponse = zod.object({
+  id: zod.number(),
+  buyerId: zod.number(),
+  sellerId: zod.number().nullish(),
+  itemId: zod.number(),
+  tradeType: zod.enum(["bot", "p2p"]),
+  status: zod.enum([
+    "pending",
+    "offer_sent",
+    "accepted",
+    "declined",
+    "cancelled",
+    "completed",
+    "failed",
+    "expired",
+  ]),
+  basePrice: zod.number(),
+  liquidityFee: zod.number(),
+  spread: zod.number(),
+  totalPrice: zod.number(),
+  steamTradeOfferId: zod.string().nullish(),
+  expiresAt: zod.coerce.date().nullish(),
+  completedAt: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
  * @summary List withdrawal requests for current user
  */
 export const listWithdrawalsQueryLimitDefault = 20;
@@ -380,6 +433,10 @@ export const ListMarketplaceItemsQueryParams = zod.object({
     .enum(["price_asc", "price_desc", "name_asc"])
     .default(listMarketplaceItemsQuerySortDefault),
   category: zod.coerce.string().optional(),
+  floatMin: zod.coerce.number().optional(),
+  floatMax: zod.coerce.number().optional(),
+  patternIndex: zod.coerce.number().optional(),
+  sticker: zod.coerce.string().optional(),
   limit: zod.coerce.number().default(listMarketplaceItemsQueryLimitDefault),
   offset: zod.coerce.number().default(listMarketplaceItemsQueryOffsetDefault),
 });
@@ -388,6 +445,7 @@ export const ListMarketplaceItemsResponse = zod.object({
   items: zod.array(
     zod.object({
       id: zod.number(),
+      ownerId: zod.number(),
       marketHashName: zod.string(),
       iconUrl: zod.string().nullish(),
       inspectUrl: zod.string().nullish(),
@@ -399,9 +457,60 @@ export const ListMarketplaceItemsResponse = zod.object({
       status: zod.string(),
       listedPrice: zod.number().nullish(),
       marketBasePrice: zod.number().nullish(),
+      patternIndex: zod.number().nullish(),
+      stickers: zod.array(zod.string()).optional(),
       weaponCategory: zod.string(),
       previewBotTotal: zod.number(),
       previewP2pTotal: zod.number(),
+    }),
+  ),
+  total: zod.number(),
+});
+
+/**
+ * @summary List normalized Steam skin catalog entries
+ */
+export const listCatalogItemsQuerySortDefault = `name_asc`;
+export const listCatalogItemsQueryLimitDefault = 100;
+export const listCatalogItemsQueryLimitMax = 200;
+
+export const listCatalogItemsQueryOffsetDefault = 0;
+export const listCatalogItemsQueryOffsetMin = 0;
+
+export const ListCatalogItemsQueryParams = zod.object({
+  search: zod.coerce.string().optional(),
+  category: zod.coerce.string().optional(),
+  rarity: zod.coerce.string().optional(),
+  sort: zod
+    .enum(["name_asc", "price_asc", "price_desc"])
+    .default(listCatalogItemsQuerySortDefault),
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listCatalogItemsQueryLimitMax)
+    .default(listCatalogItemsQueryLimitDefault),
+  offset: zod.coerce
+    .number()
+    .min(listCatalogItemsQueryOffsetMin)
+    .default(listCatalogItemsQueryOffsetDefault),
+});
+
+export const ListCatalogItemsResponse = zod.object({
+  skins: zod.array(
+    zod.object({
+      id: zod.number(),
+      steamItemId: zod.string(),
+      marketHashName: zod.string(),
+      displayName: zod.string(),
+      weaponType: zod.string().nullish(),
+      weaponCategory: zod.string().nullish(),
+      rarity: zod.string().nullish(),
+      quality: zod.string().nullish(),
+      isStatTrak: zod.boolean(),
+      isSouvenir: zod.boolean(),
+      iconUrl: zod.string().nullish(),
+      marketPrice: zod.number().nullish(),
+      lastSeenAt: zod.coerce.date(),
     }),
   ),
   total: zod.number(),
@@ -416,6 +525,7 @@ export const GetMarketplaceItemByIdParams = zod.object({
 
 export const GetMarketplaceItemByIdResponse = zod.object({
   id: zod.number(),
+  ownerId: zod.number(),
   marketHashName: zod.string(),
   iconUrl: zod.string().nullish(),
   inspectUrl: zod.string().nullish(),
@@ -427,7 +537,459 @@ export const GetMarketplaceItemByIdResponse = zod.object({
   status: zod.string(),
   listedPrice: zod.number().nullish(),
   marketBasePrice: zod.number().nullish(),
+  patternIndex: zod.number().nullish(),
+  stickers: zod.array(zod.string()).optional(),
   weaponCategory: zod.string(),
   previewBotTotal: zod.number(),
   previewP2pTotal: zod.number(),
+});
+
+/**
+ * @summary List seller listings for current user
+ */
+export const ListMySellerListingsResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      ownerId: zod.number(),
+      marketHashName: zod.string(),
+      iconUrl: zod.string().nullish(),
+      inspectUrl: zod.string().nullish(),
+      condition: zod.string().nullish(),
+      float: zod.number().nullish(),
+      rarity: zod.string().nullish(),
+      isStatTrak: zod.boolean(),
+      isSouvenir: zod.boolean(),
+      status: zod.string(),
+      listedPrice: zod.number().nullish(),
+      marketBasePrice: zod.number().nullish(),
+      patternIndex: zod.number().nullish(),
+      stickers: zod.array(zod.string()).optional(),
+      weaponCategory: zod.string(),
+      previewBotTotal: zod.number(),
+      previewP2pTotal: zod.number(),
+    }),
+  ),
+  summary: zod.object({
+    total: zod.number(),
+    active: zod.number(),
+  }),
+});
+
+/**
+ * @summary Create seller listing
+ */
+export const CreateSellerListingBody = zod.object({
+  itemId: zod.number(),
+  listedPrice: zod.number(),
+});
+
+/**
+ * @summary Update seller listing fields
+ */
+export const UpdateSellerListingParams = zod.object({
+  itemId: zod.coerce.number(),
+});
+
+export const UpdateSellerListingBody = zod.object({
+  listedPrice: zod.number().optional(),
+  patternIndex: zod.number().optional(),
+  stickers: zod.array(zod.string()).optional(),
+});
+
+export const UpdateSellerListingResponse = zod.object({
+  id: zod.number(),
+  ownerId: zod.number(),
+  marketHashName: zod.string(),
+  iconUrl: zod.string().nullish(),
+  inspectUrl: zod.string().nullish(),
+  condition: zod.string().nullish(),
+  float: zod.number().nullish(),
+  rarity: zod.string().nullish(),
+  isStatTrak: zod.boolean(),
+  isSouvenir: zod.boolean(),
+  status: zod.string(),
+  listedPrice: zod.number().nullish(),
+  marketBasePrice: zod.number().nullish(),
+  patternIndex: zod.number().nullish(),
+  stickers: zod.array(zod.string()).optional(),
+  weaponCategory: zod.string(),
+  previewBotTotal: zod.number(),
+  previewP2pTotal: zod.number(),
+});
+
+/**
+ * @summary Remove listing from sale
+ */
+export const DelistSellerListingParams = zod.object({
+  itemId: zod.coerce.number(),
+});
+
+export const DelistSellerListingResponse = zod.object({
+  id: zod.number(),
+  ownerId: zod.number(),
+  marketHashName: zod.string(),
+  iconUrl: zod.string().nullish(),
+  inspectUrl: zod.string().nullish(),
+  condition: zod.string().nullish(),
+  float: zod.number().nullish(),
+  rarity: zod.string().nullish(),
+  isStatTrak: zod.boolean(),
+  isSouvenir: zod.boolean(),
+  status: zod.string(),
+  listedPrice: zod.number().nullish(),
+  marketBasePrice: zod.number().nullish(),
+  patternIndex: zod.number().nullish(),
+  stickers: zod.array(zod.string()).optional(),
+  weaponCategory: zod.string(),
+  previewBotTotal: zod.number(),
+  previewP2pTotal: zod.number(),
+});
+
+/**
+ * @summary Get current wallet balance
+ */
+export const GetWalletBalanceQueryParams = zod.object({
+  currency: zod.enum(["USD", "USDT", "BTC"]).optional(),
+});
+
+export const GetWalletBalanceResponse = zod.object({
+  accountId: zod.number(),
+  currency: zod.string(),
+  availableBalance: zod.number(),
+  holdBalance: zod.number(),
+});
+
+/**
+ * @summary List wallet ledger entries
+ */
+export const getWalletLedgerQueryLimitDefault = 50;
+
+export const GetWalletLedgerQueryParams = zod.object({
+  limit: zod.coerce.number().default(getWalletLedgerQueryLimitDefault),
+});
+
+export const GetWalletLedgerResponse = zod.object({
+  accountId: zod.number(),
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      direction: zod.string(),
+      kind: zod.string(),
+      amount: zod.number(),
+      referenceId: zod.string(),
+      tradeId: zod.number().nullish(),
+      withdrawalId: zod.number().nullish(),
+      metadata: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary List payout requests for current user
+ */
+export const ListPayoutsResponse = zod.object({
+  payouts: zod.array(
+    zod.object({
+      id: zod.number(),
+      method: zod.enum(["card", "crypto"]),
+      status: zod.string(),
+      amount: zod.number(),
+      destinationMasked: zod.string(),
+      providerRef: zod.string().nullish(),
+      riskNote: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Create a payout request
+ */
+export const CreatePayoutBody = zod.object({
+  method: zod.enum(["card", "crypto"]),
+  amount: zod.number(),
+  destinationMasked: zod.string(),
+});
+
+/**
+ * @summary List KYC records for current user
+ */
+export const ListKycReviewsResponse = zod.object({
+  reviews: zod.array(
+    zod.object({
+      id: zod.number(),
+      status: zod.string(),
+      documentType: zod.string(),
+      documentRef: zod.string(),
+      reviewNote: zod.string().nullish(),
+      reviewedBy: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Submit KYC documents
+ */
+export const SubmitKycBody = zod.object({
+  documentType: zod.string(),
+  documentRef: zod.string(),
+});
+
+/**
+ * @summary List support tickets for current user
+ */
+export const ListSupportTicketsResponse = zod.object({
+  tickets: zod.array(
+    zod.object({
+      id: zod.number(),
+      subject: zod.string(),
+      description: zod.string(),
+      status: zod.string(),
+      priority: zod.string(),
+      assignedTo: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Create support ticket
+ */
+export const CreateSupportTicketBody = zod.object({
+  subject: zod.string(),
+  description: zod.string(),
+  priority: zod.enum(["low", "normal", "high", "urgent"]).optional(),
+});
+
+/**
+ * @summary List in-app notifications
+ */
+export const listNotificationsQueryLimitDefault = 30;
+export const listNotificationsQueryLimitMax = 100;
+
+export const ListNotificationsQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listNotificationsQueryLimitMax)
+    .default(listNotificationsQueryLimitDefault),
+});
+
+export const ListNotificationsResponse = zod.object({
+  notifications: zod.array(
+    zod.object({
+      id: zod.number(),
+      channel: zod.string(),
+      title: zod.string(),
+      message: zod.string(),
+      isRead: zod.boolean(),
+      createdAt: zod.coerce.date(),
+      readAt: zod.coerce.date().nullish(),
+    }),
+  ),
+});
+
+/**
+ * @summary Mark a notification as read
+ */
+export const MarkNotificationAsReadParams = zod.object({
+  notificationId: zod.coerce.number(),
+});
+
+export const MarkNotificationAsReadResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary Get moderation and queue dashboard
+ */
+export const GetAdminDashboardResponse = zod.object({
+  openRiskFlags: zod.number(),
+  queuedPayouts: zod.number(),
+  openSupportTickets: zod.number(),
+  queuedExecutionJobs: zod.number(),
+});
+
+/**
+ * @summary Manually process due execution jobs
+ */
+export const RunAdminExecutorBody = zod.object({
+  limit: zod.number().optional(),
+});
+
+export const RunAdminExecutorResponse = zod.object({
+  processed: zod.number(),
+  results: zod.array(
+    zod.object({
+      jobId: zod.number(),
+      outcome: zod.string(),
+    }),
+  ),
+});
+
+/**
+ * @summary Trigger Steam catalog synchronization
+ */
+export const SyncSteamCatalogByAdminBody = zod.object({
+  query: zod.string().optional(),
+  count: zod.number().optional(),
+  maxPages: zod.number().optional(),
+});
+
+export const SyncSteamCatalogByAdminResponse = zod.object({
+  success: zod.boolean(),
+  query: zod.string(),
+  fetched: zod.number(),
+  upserted: zod.number(),
+  inserted: zod.number(),
+  updated: zod.number(),
+  totalCount: zod.number(),
+  pages: zod.number(),
+});
+
+/**
+ * @summary View execution queue state
+ */
+export const GetAdminQueueResponse = zod.object({
+  jobs: zod.array(
+    zod.object({
+      id: zod.number(),
+      type: zod.string(),
+      status: zod.string(),
+      tradeId: zod.number().nullish(),
+      withdrawalId: zod.number().nullish(),
+      attempts: zod.number(),
+      maxAttempts: zod.number(),
+      lastError: zod.string().nullish(),
+      nextRunAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Mark trade as completed manually
+ */
+export const CompleteTradeByAdminParams = zod.object({
+  tradeId: zod.coerce.number(),
+});
+
+export const CompleteTradeByAdminResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary List open risk flags
+ */
+export const ListAdminRiskFlagsResponse = zod.object({
+  flags: zod.array(
+    zod.object({
+      id: zod.number(),
+      userId: zod.number(),
+      tradeId: zod.number().nullish(),
+      reasonCode: zod.string(),
+      severity: zod.enum(["low", "medium", "high", "critical"]),
+      status: zod.enum(["open", "reviewing", "resolved", "dismissed"]),
+      signalValue: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
+ * @summary Approve or reject payout request
+ */
+export const DecidePayoutRequestParams = zod.object({
+  payoutId: zod.coerce.number(),
+});
+
+export const DecidePayoutRequestBody = zod.object({
+  action: zod.enum(["approve", "reject"]),
+  note: zod.string().optional(),
+});
+
+export const DecidePayoutRequestResponse = zod.object({
+  success: zod.boolean(),
+  status: zod.string(),
+});
+
+/**
+ * @summary Approve or reject KYC review
+ */
+export const DecideKycReviewParams = zod.object({
+  reviewId: zod.coerce.number(),
+});
+
+export const DecideKycReviewBody = zod.object({
+  action: zod.enum(["approve", "reject"]),
+  note: zod.string().optional(),
+});
+
+export const DecideKycReviewResponse = zod.object({
+  success: zod.boolean(),
+  status: zod.string(),
+});
+
+/**
+ * @summary Resolve risk flag with review note
+ */
+export const ResolveRiskFlagByAdminParams = zod.object({
+  flagId: zod.coerce.number(),
+});
+
+export const ResolveRiskFlagByAdminBody = zod.object({
+  note: zod.string().optional(),
+});
+
+export const ResolveRiskFlagByAdminResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary Assign support ticket to an operator
+ */
+export const AssignSupportTicketByAdminParams = zod.object({
+  ticketId: zod.coerce.number(),
+});
+
+export const AssignSupportTicketByAdminBody = zod.object({
+  assignee: zod.string(),
+});
+
+export const AssignSupportTicketByAdminResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
+ * @summary Get runtime and queue metrics
+ */
+export const GetOpsMetricsResponse = zod.object({
+  timestamp: zod.coerce.date(),
+  trades: zod.object({
+    pending: zod.number(),
+    completed: zod.number(),
+  }),
+  withdrawals: zod.object({
+    queued: zod.number(),
+  }),
+  execution: zod.object({
+    deadLetter: zod.number(),
+  }),
+  risk: zod.object({
+    openFlags: zod.number(),
+  }),
+  payouts: zod.object({
+    queued: zod.number(),
+  }),
+  support: zod.object({
+    openTickets: zod.number(),
+  }),
+  http: zod.object({
+    requestsByRoute: zod.record(zod.string(), zod.number()),
+    responsesByStatus: zod.record(zod.string(), zod.number()),
+  }),
 });

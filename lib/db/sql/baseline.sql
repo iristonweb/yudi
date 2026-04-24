@@ -88,6 +88,31 @@ CREATE INDEX "idx_items_status" ON "items" ("status");
 CREATE INDEX "idx_items_market_hash_name" ON "items" ("market_hash_name");
 CREATE INDEX "idx_items_owner_id" ON "items" ("owner_id");
 
+-- skin_catalog: normalized Steam marketplace catalog
+CREATE TABLE "skin_catalog" (
+  "id" serial PRIMARY KEY,
+  "steam_item_id" text NOT NULL,
+  "market_hash_name" text NOT NULL,
+  "display_name" text NOT NULL,
+  "weapon_type" text,
+  "weapon_category" text,
+  "rarity" text,
+  "quality" text,
+  "is_stat_trak" boolean NOT NULL DEFAULT false,
+  "is_souvenir" boolean NOT NULL DEFAULT false,
+  "icon_url" text,
+  "market_price" numeric(12, 2),
+  "first_seen_at" timestamp NOT NULL DEFAULT now(),
+  "last_seen_at" timestamp NOT NULL DEFAULT now(),
+  "created_at" timestamp NOT NULL DEFAULT now(),
+  "updated_at" timestamp NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX "uq_skin_catalog_market_hash_name" ON "skin_catalog" ("market_hash_name");
+CREATE INDEX "idx_skin_catalog_steam_item_id" ON "skin_catalog" ("steam_item_id");
+CREATE INDEX "idx_skin_catalog_weapon_category" ON "skin_catalog" ("weapon_category");
+CREATE INDEX "idx_skin_catalog_rarity" ON "skin_catalog" ("rarity");
+
 -- price_audit_logs: transparent pricing / calculator
 CREATE TABLE "price_audit_logs" (
   "id" serial PRIMARY KEY,
@@ -154,3 +179,192 @@ CREATE TABLE "withdraw_requests" (
 
 CREATE INDEX "idx_withdraw_requests_user_id" ON "withdraw_requests" ("user_id");
 CREATE INDEX "idx_withdraw_requests_status" ON "withdraw_requests" ("status");
+
+ALTER TABLE "items" ADD COLUMN "pattern_index" integer;
+ALTER TABLE "items" ADD COLUMN "stickers" jsonb;
+
+CREATE TABLE "trade_events" (
+  "id" serial PRIMARY KEY,
+  "trade_id" integer NOT NULL REFERENCES "trades" ("id"),
+  "event_type" text NOT NULL,
+  "event_status" text NOT NULL,
+  "actor" text NOT NULL DEFAULT 'system',
+  "payload" jsonb,
+  "created_at" timestamp NOT NULL DEFAULT now()
+);
+
+CREATE INDEX "idx_trade_events_trade_id" ON "trade_events" ("trade_id");
+CREATE INDEX "idx_trade_events_created_at" ON "trade_events" ("created_at");
+
+CREATE TYPE "execution_job_type" AS ENUM ('trade_execution', 'withdrawal_execution');
+CREATE TYPE "execution_job_status" AS ENUM (
+  'queued',
+  'processing',
+  'succeeded',
+  'failed',
+  'dead_letter'
+);
+
+CREATE TABLE "execution_jobs" (
+  "id" serial PRIMARY KEY,
+  "job_type" "execution_job_type" NOT NULL,
+  "status" "execution_job_status" NOT NULL DEFAULT 'queued',
+  "trade_id" integer REFERENCES "trades" ("id"),
+  "withdrawal_id" integer REFERENCES "withdraw_requests" ("id"),
+  "dedupe_key" text NOT NULL UNIQUE,
+  "attempts" integer NOT NULL DEFAULT 0,
+  "max_attempts" integer NOT NULL DEFAULT 5,
+  "last_error" text,
+  "next_run_at" timestamp NOT NULL DEFAULT now(),
+  "payload" jsonb,
+  "created_at" timestamp NOT NULL DEFAULT now(),
+  "updated_at" timestamp NOT NULL DEFAULT now()
+);
+
+CREATE INDEX "idx_execution_jobs_status_next_run" ON "execution_jobs" ("status", "next_run_at");
+CREATE INDEX "idx_execution_jobs_trade_id" ON "execution_jobs" ("trade_id");
+CREATE INDEX "idx_execution_jobs_withdrawal_id" ON "execution_jobs" ("withdrawal_id");
+
+CREATE TYPE "wallet_account_type" AS ENUM ('main', 'hold', 'bonus');
+CREATE TYPE "wallet_currency" AS ENUM ('USD', 'USDT', 'BTC');
+CREATE TYPE "wallet_ledger_direction" AS ENUM ('credit', 'debit');
+CREATE TYPE "wallet_ledger_kind" AS ENUM (
+  'deposit',
+  'trade_purchase',
+  'trade_sale_hold',
+  'hold_release',
+  'withdrawal',
+  'fee',
+  'manual_adjustment'
+);
+
+CREATE TABLE "wallet_accounts" (
+  "id" serial PRIMARY KEY,
+  "user_id" integer NOT NULL REFERENCES "users" ("id"),
+  "account_type" "wallet_account_type" NOT NULL DEFAULT 'main',
+  "currency" "wallet_currency" NOT NULL DEFAULT 'USD',
+  "available_balance" numeric(14, 2) NOT NULL DEFAULT '0.00',
+  "hold_balance" numeric(14, 2) NOT NULL DEFAULT '0.00',
+  "updated_reason" text,
+  "created_at" timestamp NOT NULL DEFAULT now(),
+  "updated_at" timestamp NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX "uq_wallet_accounts_user_type_currency"
+  ON "wallet_accounts" ("user_id", "account_type", "currency");
+CREATE INDEX "idx_wallet_accounts_user_id" ON "wallet_accounts" ("user_id");
+
+CREATE TABLE "wallet_ledger_entries" (
+  "id" serial PRIMARY KEY,
+  "account_id" integer NOT NULL REFERENCES "wallet_accounts" ("id"),
+  "direction" "wallet_ledger_direction" NOT NULL,
+  "kind" "wallet_ledger_kind" NOT NULL,
+  "amount" numeric(14, 2) NOT NULL,
+  "reference_id" text NOT NULL UNIQUE,
+  "trade_id" integer REFERENCES "trades" ("id"),
+  "withdrawal_id" integer REFERENCES "withdraw_requests" ("id"),
+  "metadata" text,
+  "created_at" timestamp NOT NULL DEFAULT now()
+);
+
+CREATE INDEX "idx_wallet_ledger_entries_account_id" ON "wallet_ledger_entries" ("account_id");
+CREATE INDEX "idx_wallet_ledger_entries_trade_id" ON "wallet_ledger_entries" ("trade_id");
+CREATE INDEX "idx_wallet_ledger_entries_created_at" ON "wallet_ledger_entries" ("created_at");
+
+CREATE TYPE "payout_method" AS ENUM ('card', 'crypto');
+CREATE TYPE "payout_status" AS ENUM (
+  'queued',
+  'risk_review',
+  'processing',
+  'paid',
+  'failed',
+  'cancelled'
+);
+
+CREATE TABLE "payout_requests" (
+  "id" serial PRIMARY KEY,
+  "user_id" integer NOT NULL REFERENCES "users" ("id"),
+  "method" "payout_method" NOT NULL,
+  "status" "payout_status" NOT NULL DEFAULT 'queued',
+  "amount" numeric(14, 2) NOT NULL,
+  "destination_masked" text NOT NULL,
+  "provider_ref" text,
+  "risk_note" text,
+  "created_at" timestamp NOT NULL DEFAULT now(),
+  "updated_at" timestamp NOT NULL DEFAULT now()
+);
+
+CREATE INDEX "idx_payout_requests_user_status" ON "payout_requests" ("user_id", "status");
+CREATE INDEX "idx_payout_requests_created_at" ON "payout_requests" ("created_at");
+
+CREATE TYPE "risk_flag_severity" AS ENUM ('low', 'medium', 'high', 'critical');
+CREATE TYPE "risk_flag_status" AS ENUM ('open', 'reviewing', 'resolved', 'dismissed');
+
+CREATE TABLE "risk_flags" (
+  "id" serial PRIMARY KEY,
+  "user_id" integer NOT NULL REFERENCES "users" ("id"),
+  "trade_id" integer REFERENCES "trades" ("id"),
+  "reason_code" text NOT NULL,
+  "severity" "risk_flag_severity" NOT NULL DEFAULT 'medium',
+  "status" "risk_flag_status" NOT NULL DEFAULT 'open',
+  "signal_value" text,
+  "created_at" timestamp NOT NULL DEFAULT now(),
+  "resolved_at" timestamp
+);
+
+CREATE INDEX "idx_risk_flags_user_status" ON "risk_flags" ("user_id", "status");
+CREATE INDEX "idx_risk_flags_severity" ON "risk_flags" ("severity");
+
+CREATE TYPE "kyc_review_status" AS ENUM ('submitted', 'pending', 'approved', 'rejected');
+
+CREATE TABLE "kyc_reviews" (
+  "id" serial PRIMARY KEY,
+  "user_id" integer NOT NULL REFERENCES "users" ("id"),
+  "status" "kyc_review_status" NOT NULL DEFAULT 'submitted',
+  "document_type" text NOT NULL,
+  "document_ref" text NOT NULL,
+  "review_note" text,
+  "reviewed_by" text,
+  "created_at" timestamp NOT NULL DEFAULT now(),
+  "updated_at" timestamp NOT NULL DEFAULT now()
+);
+
+CREATE INDEX "idx_kyc_reviews_user_id" ON "kyc_reviews" ("user_id");
+CREATE INDEX "idx_kyc_reviews_status" ON "kyc_reviews" ("status");
+
+CREATE TYPE "support_ticket_status" AS ENUM (
+  'open',
+  'in_progress',
+  'waiting_user',
+  'resolved',
+  'closed'
+);
+CREATE TYPE "support_ticket_priority" AS ENUM ('low', 'normal', 'high', 'urgent');
+
+CREATE TABLE "support_tickets" (
+  "id" serial PRIMARY KEY,
+  "user_id" integer NOT NULL REFERENCES "users" ("id"),
+  "subject" text NOT NULL,
+  "description" text NOT NULL,
+  "status" "support_ticket_status" NOT NULL DEFAULT 'open',
+  "priority" "support_ticket_priority" NOT NULL DEFAULT 'normal',
+  "assigned_to" text,
+  "created_at" timestamp NOT NULL DEFAULT now(),
+  "updated_at" timestamp NOT NULL DEFAULT now()
+);
+
+CREATE INDEX "idx_support_tickets_user_id" ON "support_tickets" ("user_id");
+CREATE INDEX "idx_support_tickets_status" ON "support_tickets" ("status");
+
+CREATE TABLE "notifications" (
+  "id" serial PRIMARY KEY,
+  "user_id" integer NOT NULL REFERENCES "users" ("id"),
+  "channel" text NOT NULL DEFAULT 'in_app',
+  "title" text NOT NULL,
+  "message" text NOT NULL,
+  "is_read" boolean NOT NULL DEFAULT false,
+  "created_at" timestamp NOT NULL DEFAULT now(),
+  "read_at" timestamp
+);
+
+CREATE INDEX "idx_notifications_user_read" ON "notifications" ("user_id", "is_read");

@@ -3,7 +3,7 @@ import { pricingService } from "../../modules/pricing/transparent-calculator.ser
 import { db } from "@workspace/db";
 import { priceAuditLogsTable } from "@workspace/db/schema";
 import { desc, eq, count } from "drizzle-orm";
-import { defaultRateLimit } from "../../middleware/rate-limit.js";
+import { defaultRateLimit, strictRateLimit } from "../../middleware/rate-limit.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { ValidationError } from "../../core/errors.js";
 
@@ -60,7 +60,7 @@ function parsePositiveInt(raw: unknown, fallback: number): number {
   return parsed;
 }
 
-router.post("/calculate", requireAuth, defaultRateLimit, async (req, res, next) => {
+router.post("/calculate", requireAuth, strictRateLimit, async (req, res, next) => {
   try {
     const { marketHashName, tradeType, marketBasePrice, itemId } =
       parseCalculatePayload(req.body);
@@ -89,7 +89,7 @@ router.post("/calculate", requireAuth, defaultRateLimit, async (req, res, next) 
   }
 });
 
-router.get("/audit-logs", requireAuth, async (req, res, next) => {
+router.get("/audit-logs", requireAuth, defaultRateLimit, async (req, res, next) => {
   try {
     const limit = Math.min(parsePositiveInt(req.query.limit, 20), 100);
     const offset = parsePositiveInt(req.query.offset, 0);

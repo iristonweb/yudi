@@ -15,6 +15,9 @@ import Withdrawals from "@/pages/withdrawals";
 import Pricing from "@/pages/pricing";
 import Profile from "@/pages/profile";
 import Auth from "@/pages/auth";
+import WalletPage from "@/pages/wallet";
+import SellerPage from "@/pages/seller";
+import AdminPage from "@/pages/admin";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -34,6 +37,9 @@ function Router() {
       <Route path="/trades/:tradeId" component={TradeDetail} />
       <Route path="/withdrawals" component={Withdrawals} />
       <Route path="/pricing" component={Pricing} />
+      <Route path="/wallet" component={WalletPage} />
+      <Route path="/seller" component={SellerPage} />
+      <Route path="/admin" component={AdminPage} />
       <Route path="/profile" component={Profile} />
       <Route path="/auth" component={Auth} />
       <Route component={NotFound} />

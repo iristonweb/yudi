@@ -64,4 +64,13 @@ export function validateCriticalEnv(): void {
   assertUrlLike("FRONTEND_URL", process.env.FRONTEND_URL);
 
   assertProductionDatabaseUrl(process.env.DATABASE_URL);
+
+  const allowInMemoryRateLimit = isEnabled(process.env.ALLOW_IN_MEMORY_RATE_LIMIT);
+  if (!allowInMemoryRateLimit) {
+    if (!hasValue(process.env.KV_REST_API_URL) || !hasValue(process.env.KV_REST_API_TOKEN)) {
+      throw new Error(
+        "KV_REST_API_URL and KV_REST_API_TOKEN are required in production (set ALLOW_IN_MEMORY_RATE_LIMIT=true only for emergency fallback)",
+      );
+    }
+  }
 }

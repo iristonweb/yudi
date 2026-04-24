@@ -1,0 +1,259 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import {
+  executionJobsTable,
+  kycReviewsTable,
+  notificationsTable,
+  payoutRequestsTable,
+  riskFlagsTable,
+  supportTicketsTable,
+  usersTable,
+} from "@workspace/db/schema";
+import { and, desc, eq } from "drizzle-orm";
+import { requireAuth } from "../../middleware/auth.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import { strictRateLimit } from "../../middleware/rate-limit.js";
+import { NotFoundError, ValidationError } from "../../core/errors.js";
+import { tradeExecutorService } from "../../modules/trading/trade-executor.service.js";
+import { riskEngineService } from "../../modules/risk/risk-engine.service.js";
+import { steamCatalogSyncService } from "../../modules/catalog/steam-catalog-sync.service.js";
+
+const router = Router();
+
+router.use(strictRateLimit);
+router.use(requireAuth, requireAdmin);
+
+router.post("/executor/run", async (req, res, next) => {
+  try {
+    const limit = Math.min(
+      Math.max(parseInt(String((req.body as Record<string, unknown>)?.limit ?? "20"), 10) || 20, 1),
+      100,
+    );
+    const results = await tradeExecutorService.processDueJobs(limit);
+    res.json({ processed: results.length, results });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/catalog/sync", async (req, res, next) => {
+  try {
+    const body = req.body as Record<string, unknown>;
+    const count = Number(body.count ?? 100);
+    const maxPages = Number(body.maxPages ?? 200);
+    const query = typeof body.query === "string" ? body.query : "";
+    if (!Number.isInteger(count) || count <= 0) {
+      throw new ValidationError("count must be a positive integer");
+    }
+    if (!Number.isInteger(maxPages) || maxPages <= 0) {
+      throw new ValidationError("maxPages must be a positive integer");
+    }
+    const result = await steamCatalogSyncService.syncCatalog({
+      query,
+      count,
+      maxPages,
+    });
+    res.json({
+      success: true,
+      ...result,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/trades/:tradeId/complete", async (req, res, next) => {
+  try {
+    const tradeId = parseInt(String(req.params.tradeId), 10);
+    if (!Number.isInteger(tradeId) || tradeId <= 0) {
+      throw new ValidationError("tradeId must be positive integer");
+    }
+    const completed = await tradeExecutorService.markTradeCompleted(tradeId);
+    if (!completed) throw new NotFoundError("Trade", tradeId);
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/risk-flags", async (_req, res, next) => {
+  try {
+    const openFlags = await riskEngineService.listOpen(100);
+    res.json({
+      flags: openFlags.map((f) => ({
+        id: f.id,
+        userId: f.userId,
+        tradeId: f.tradeId,
+        reasonCode: f.reasonCode,
+        severity: f.severity,
+        status: f.status,
+        signalValue: f.signalValue,
+        createdAt: f.createdAt.toISOString(),
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/risk-flags/:flagId/resolve", async (req, res, next) => {
+  try {
+    const flagId = parseInt(String(req.params.flagId), 10);
+    const note = String((req.body as Record<string, unknown>)?.note ?? "resolved");
+    if (!Number.isInteger(flagId) || flagId <= 0) {
+      throw new ValidationError("flagId must be positive integer");
+    }
+    const resolved = await riskEngineService.resolve(flagId, note);
+    if (!resolved) throw new NotFoundError("RiskFlag", flagId);
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/queue", async (_req, res, next) => {
+  try {
+    const jobs = await db.query.executionJobsTable.findMany({
+      orderBy: [desc(executionJobsTable.createdAt)],
+      limit: 100,
+    });
+    res.json({
+      jobs: jobs.map((j) => ({
+        id: j.id,
+        type: j.jobType,
+        status: j.status,
+        tradeId: j.tradeId,
+        withdrawalId: j.withdrawalId,
+        attempts: j.attempts,
+        maxAttempts: j.maxAttempts,
+        lastError: j.lastError,
+        nextRunAt: j.nextRunAt.toISOString(),
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/payouts/:payoutId/decision", async (req, res, next) => {
+  try {
+    const payoutId = parseInt(String(req.params.payoutId), 10);
+    const action = String((req.body as Record<string, unknown>)?.action ?? "");
+    const note = String((req.body as Record<string, unknown>)?.note ?? "");
+    if (!Number.isInteger(payoutId) || payoutId <= 0) {
+      throw new ValidationError("payoutId must be positive integer");
+    }
+    if (action !== "approve" && action !== "reject") {
+      throw new ValidationError("action must be approve or reject");
+    }
+    const [updated] = await db
+      .update(payoutRequestsTable)
+      .set({
+        status: action === "approve" ? "processing" : "cancelled",
+        riskNote: note || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(payoutRequestsTable.id, payoutId))
+      .returning();
+    if (!updated) throw new NotFoundError("PayoutRequest", payoutId);
+    res.json({ success: true, status: updated.status });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/kyc/:reviewId/decision", async (req, res, next) => {
+  try {
+    const reviewId = parseInt(String(req.params.reviewId), 10);
+    const action = String((req.body as Record<string, unknown>)?.action ?? "");
+    const note = String((req.body as Record<string, unknown>)?.note ?? "");
+    if (!Number.isInteger(reviewId) || reviewId <= 0) {
+      throw new ValidationError("reviewId must be positive integer");
+    }
+    if (action !== "approve" && action !== "reject") {
+      throw new ValidationError("action must be approve or reject");
+    }
+    const [review] = await db
+      .update(kycReviewsTable)
+      .set({
+        status: action === "approve" ? "approved" : "rejected",
+        reviewNote: note || null,
+        reviewedBy: `admin:${req.user!.userId}`,
+        updatedAt: new Date(),
+      })
+      .where(eq(kycReviewsTable.id, reviewId))
+      .returning();
+    if (!review) throw new NotFoundError("KycReview", reviewId);
+    await db
+      .update(usersTable)
+      .set({ kycStatus: action === "approve" ? "verified" : "rejected", updatedAt: new Date() })
+      .where(eq(usersTable.id, review.userId));
+    res.json({ success: true, status: review.status });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/support/:ticketId/assign", async (req, res, next) => {
+  try {
+    const ticketId = parseInt(String(req.params.ticketId), 10);
+    const assignee = String((req.body as Record<string, unknown>)?.assignee ?? "");
+    if (!Number.isInteger(ticketId) || ticketId <= 0) {
+      throw new ValidationError("ticketId must be positive integer");
+    }
+    if (!assignee.trim()) {
+      throw new ValidationError("assignee is required");
+    }
+    const [ticket] = await db
+      .update(supportTicketsTable)
+      .set({
+        assignedTo: assignee.trim(),
+        status: "in_progress",
+        updatedAt: new Date(),
+      })
+      .where(eq(supportTicketsTable.id, ticketId))
+      .returning();
+    if (!ticket) throw new NotFoundError("SupportTicket", ticketId);
+
+    await db.insert(notificationsTable).values({
+      userId: ticket.userId,
+      channel: "in_app",
+      title: "Support ticket updated",
+      message: `Ticket #${ticket.id} is now assigned to ${assignee.trim()}.`,
+    });
+
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/dashboard", async (_req, res, next) => {
+  try {
+    const [openRisk, queuedPayouts, openTickets, queuedJobs] = await Promise.all([
+      db.query.riskFlagsTable.findMany({ where: eq(riskFlagsTable.status, "open"), limit: 1000 }),
+      db.query.payoutRequestsTable.findMany({
+        where: and(eq(payoutRequestsTable.status, "queued")),
+        limit: 1000,
+      }),
+      db.query.supportTicketsTable.findMany({
+        where: eq(supportTicketsTable.status, "open"),
+        limit: 1000,
+      }),
+      db.query.executionJobsTable.findMany({
+        where: eq(executionJobsTable.status, "queued"),
+        limit: 1000,
+      }),
+    ]);
+    res.json({
+      openRiskFlags: openRisk.length,
+      queuedPayouts: queuedPayouts.length,
+      openSupportTickets: openTickets.length,
+      queuedExecutionJobs: queuedJobs.length,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

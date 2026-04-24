@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Item placeholder</title>
+  <desc id="desc">Fallback preview image for marketplace items.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111827" />
+      <stop offset="100%" stop-color="#1f2937" />
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="100%" stop-color="#60a5fa" />
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="20" fill="url(#bg)" />
+  <rect x="8" y="8" width="240" height="240" rx="20" fill="none" stroke="#334155" stroke-width="4" />
+  <path d="M68 156l38-48 36 34 24-30 22 44H68z" fill="#475569" />
+  <circle cx="98" cy="92" r="15" fill="url(#accent)" />
+  <rect x="60" y="176" width="136" height="14" rx="7" fill="#334155" />
+  <rect x="84" y="198" width="88" height="10" rx="5" fill="#1e293b" />
+</svg>

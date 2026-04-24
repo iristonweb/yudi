@@ -2,9 +2,9 @@ import { Router } from "express";
 import { withdrawalService } from "../../modules/withdrawals/withdrawal.service.js";
 import { db } from "@workspace/db";
 import { withdrawRequestsTable } from "@workspace/db/schema";
-import { eq, desc, count } from "drizzle-orm";
+import { and, eq, desc, count } from "drizzle-orm";
 import { requireAuth } from "../../middleware/auth.js";
-import { strictRateLimit } from "../../middleware/rate-limit.js";
+import { defaultRateLimit, strictRateLimit } from "../../middleware/rate-limit.js";
 import { NotFoundError, ForbiddenError, ValidationError } from "../../core/errors.js";
 
 const router = Router();
@@ -49,16 +49,33 @@ function parseCreateWithdrawalPayload(raw: unknown): {
   return { itemId, tradeUrl };
 }
 
-router.get("/", requireAuth, async (req, res, next) => {
+router.get("/", requireAuth, defaultRateLimit, async (req, res, next) => {
   try {
     const userId = req.user!.userId;
     const { limit, offset } = parsePagination(req.query.limit, req.query.offset);
+    const status = typeof req.query.status === "string" ? req.query.status.trim() : "";
 
     const userFilter = eq(withdrawRequestsTable.userId, userId);
+    const whereClause = status
+      ? and(
+          userFilter,
+          eq(
+            withdrawRequestsTable.status,
+            status as
+              | "queued"
+              | "processing"
+              | "sent"
+              | "completed"
+              | "failed"
+              | "sla_breached"
+              | "compensated",
+          ),
+        )
+      : userFilter;
 
     const [withdrawals, totalResult] = await Promise.all([
       db.query.withdrawRequestsTable.findMany({
-        where: userFilter,
+        where: whereClause,
         orderBy: [desc(withdrawRequestsTable.createdAt)],
         limit,
         offset,
@@ -66,7 +83,7 @@ router.get("/", requireAuth, async (req, res, next) => {
       db
         .select({ count: count() })
         .from(withdrawRequestsTable)
-        .where(userFilter),
+        .where(whereClause),
     ]);
 
     res.json({
@@ -94,7 +111,7 @@ router.post("/", requireAuth, strictRateLimit, async (req, res, next) => {
   }
 });
 
-router.get("/:withdrawalId", requireAuth, async (req, res, next) => {
+router.get("/:withdrawalId", requireAuth, defaultRateLimit, async (req, res, next) => {
   try {
     const withdrawalId = parseInt(String(req.params.withdrawalId), 10);
     if (!Number.isInteger(withdrawalId) || withdrawalId <= 0) {

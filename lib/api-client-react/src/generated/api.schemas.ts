@@ -177,6 +177,21 @@ export interface TradeListResponse {
   total: number;
 }
 
+export type TradeEventPayload = { [key: string]: unknown };
+
+export interface TradeEvent {
+  id: number;
+  eventType: string;
+  eventStatus: string;
+  actor: string;
+  payload?: TradeEventPayload;
+  createdAt: string;
+}
+
+export interface TradeEventListResponse {
+  events: TradeEvent[];
+}
+
 export type CreateTradeRequestTradeType =
   (typeof CreateTradeRequestTradeType)[keyof typeof CreateTradeRequestTradeType];
 
@@ -230,6 +245,7 @@ export interface CreateWithdrawalRequest {
 
 export interface MarketplaceItem {
   id: number;
+  ownerId: number;
   marketHashName: string;
   iconUrl?: string | null;
   inspectUrl?: string | null;
@@ -241,14 +257,344 @@ export interface MarketplaceItem {
   status: string;
   listedPrice?: number | null;
   marketBasePrice?: number | null;
+  patternIndex?: number | null;
+  stickers?: string[];
   weaponCategory: string;
   previewBotTotal: number;
   previewP2pTotal: number;
 }
 
+export type SellerListingsResponseSummary = {
+  total: number;
+  active: number;
+};
+
+export interface SellerListingsResponse {
+  items: MarketplaceItem[];
+  summary: SellerListingsResponseSummary;
+}
+
+export interface CreateSellerListingRequest {
+  itemId: number;
+  listedPrice: number;
+}
+
+export interface UpdateSellerListingRequest {
+  listedPrice?: number;
+  patternIndex?: number;
+  stickers?: string[];
+}
+
+export interface WalletBalanceResponse {
+  accountId: number;
+  currency: string;
+  availableBalance: number;
+  holdBalance: number;
+}
+
+export interface WalletLedgerEntry {
+  id: number;
+  direction: string;
+  kind: string;
+  amount: number;
+  referenceId: string;
+  tradeId?: number | null;
+  withdrawalId?: number | null;
+  metadata?: string | null;
+  createdAt: string;
+}
+
+export interface WalletLedgerResponse {
+  accountId: number;
+  entries: WalletLedgerEntry[];
+}
+
+export type PayoutRequestMethod =
+  (typeof PayoutRequestMethod)[keyof typeof PayoutRequestMethod];
+
+export const PayoutRequestMethod = {
+  card: "card",
+  crypto: "crypto",
+} as const;
+
+export interface PayoutRequest {
+  id: number;
+  method: PayoutRequestMethod;
+  status: string;
+  amount: number;
+  destinationMasked: string;
+  providerRef?: string | null;
+  riskNote?: string | null;
+  createdAt: string;
+}
+
+export interface PayoutListResponse {
+  payouts: PayoutRequest[];
+}
+
+export type CreatePayoutRequestMethod =
+  (typeof CreatePayoutRequestMethod)[keyof typeof CreatePayoutRequestMethod];
+
+export const CreatePayoutRequestMethod = {
+  card: "card",
+  crypto: "crypto",
+} as const;
+
+export interface CreatePayoutRequest {
+  method: CreatePayoutRequestMethod;
+  amount: number;
+  destinationMasked: string;
+}
+
+export interface KycReview {
+  id: number;
+  status: string;
+  documentType: string;
+  documentRef: string;
+  reviewNote?: string | null;
+  reviewedBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KycReviewListResponse {
+  reviews: KycReview[];
+}
+
+export interface CreateKycReviewRequest {
+  documentType: string;
+  documentRef: string;
+}
+
+export interface SupportTicket {
+  id: number;
+  subject: string;
+  description: string;
+  status: string;
+  priority: string;
+  assignedTo?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupportTicketListResponse {
+  tickets: SupportTicket[];
+}
+
+export type CreateSupportTicketRequestPriority =
+  (typeof CreateSupportTicketRequestPriority)[keyof typeof CreateSupportTicketRequestPriority];
+
+export const CreateSupportTicketRequestPriority = {
+  low: "low",
+  normal: "normal",
+  high: "high",
+  urgent: "urgent",
+} as const;
+
+export interface CreateSupportTicketRequest {
+  subject: string;
+  description: string;
+  priority?: CreateSupportTicketRequestPriority;
+}
+
+export interface Notification {
+  id: number;
+  channel: string;
+  title: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+  readAt?: string | null;
+}
+
+export interface NotificationListResponse {
+  notifications: Notification[];
+}
+
+export type AdminDecisionRequestAction =
+  (typeof AdminDecisionRequestAction)[keyof typeof AdminDecisionRequestAction];
+
+export const AdminDecisionRequestAction = {
+  approve: "approve",
+  reject: "reject",
+} as const;
+
+export interface AdminDecisionRequest {
+  action: AdminDecisionRequestAction;
+  note?: string;
+}
+
+export interface AdminSimpleSuccessResponse {
+  success: boolean;
+}
+
+export interface AdminDecisionResponse {
+  success: boolean;
+  status: string;
+}
+
+export interface AdminExecutorJobResult {
+  jobId: number;
+  outcome: string;
+}
+
+export interface AdminExecutorRunResponse {
+  processed: number;
+  results: AdminExecutorJobResult[];
+}
+
+export type AdminRiskFlagSeverity =
+  (typeof AdminRiskFlagSeverity)[keyof typeof AdminRiskFlagSeverity];
+
+export const AdminRiskFlagSeverity = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+  critical: "critical",
+} as const;
+
+export type AdminRiskFlagStatus =
+  (typeof AdminRiskFlagStatus)[keyof typeof AdminRiskFlagStatus];
+
+export const AdminRiskFlagStatus = {
+  open: "open",
+  reviewing: "reviewing",
+  resolved: "resolved",
+  dismissed: "dismissed",
+} as const;
+
+export interface AdminRiskFlag {
+  id: number;
+  userId: number;
+  tradeId?: number | null;
+  reasonCode: string;
+  severity: AdminRiskFlagSeverity;
+  status: AdminRiskFlagStatus;
+  signalValue?: string | null;
+  createdAt: string;
+}
+
+export interface AdminRiskFlagListResponse {
+  flags: AdminRiskFlag[];
+}
+
+export interface AdminResolveRiskFlagRequest {
+  note?: string;
+}
+
+export interface AdminAssignSupportTicketRequest {
+  assignee: string;
+}
+
+export interface AdminQueueItem {
+  id: number;
+  type: string;
+  status: string;
+  tradeId?: number | null;
+  withdrawalId?: number | null;
+  attempts: number;
+  maxAttempts: number;
+  lastError?: string | null;
+  nextRunAt: string;
+}
+
+export interface AdminQueueResponse {
+  jobs: AdminQueueItem[];
+}
+
+export interface AdminDashboardResponse {
+  openRiskFlags: number;
+  queuedPayouts: number;
+  openSupportTickets: number;
+  queuedExecutionJobs: number;
+}
+
+export type OpsMetricsResponseTrades = {
+  pending: number;
+  completed: number;
+};
+
+export type OpsMetricsResponseWithdrawals = {
+  queued: number;
+};
+
+export type OpsMetricsResponseExecution = {
+  deadLetter: number;
+};
+
+export type OpsMetricsResponseRisk = {
+  openFlags: number;
+};
+
+export type OpsMetricsResponsePayouts = {
+  queued: number;
+};
+
+export type OpsMetricsResponseSupport = {
+  openTickets: number;
+};
+
+export type OpsMetricsResponseHttpRequestsByRoute = { [key: string]: number };
+
+export type OpsMetricsResponseHttpResponsesByStatus = { [key: string]: number };
+
+export type OpsMetricsResponseHttp = {
+  requestsByRoute: OpsMetricsResponseHttpRequestsByRoute;
+  responsesByStatus: OpsMetricsResponseHttpResponsesByStatus;
+};
+
+export interface OpsMetricsResponse {
+  timestamp: string;
+  trades: OpsMetricsResponseTrades;
+  withdrawals: OpsMetricsResponseWithdrawals;
+  execution: OpsMetricsResponseExecution;
+  risk: OpsMetricsResponseRisk;
+  payouts: OpsMetricsResponsePayouts;
+  support: OpsMetricsResponseSupport;
+  http: OpsMetricsResponseHttp;
+}
+
 export interface ItemListResponse {
   items: MarketplaceItem[];
   total: number;
+}
+
+export interface SkinCatalogEntry {
+  id: number;
+  steamItemId: string;
+  marketHashName: string;
+  displayName: string;
+  weaponType?: string | null;
+  weaponCategory?: string | null;
+  rarity?: string | null;
+  quality?: string | null;
+  isStatTrak: boolean;
+  isSouvenir: boolean;
+  iconUrl?: string | null;
+  marketPrice?: number | null;
+  lastSeenAt: string;
+}
+
+export interface SkinCatalogListResponse {
+  skins: SkinCatalogEntry[];
+  total: number;
+}
+
+export interface AdminCatalogSyncRequest {
+  query?: string;
+  count?: number;
+  maxPages?: number;
+}
+
+export interface AdminCatalogSyncResponse {
+  success: boolean;
+  query: string;
+  fetched: number;
+  upserted: number;
+  inserted: number;
+  updated: number;
+  totalCount: number;
+  pages: number;
 }
 
 export type SteamAuthCallbackParams = {
@@ -313,6 +659,10 @@ export type ListMarketplaceItemsParams = {
    * Weapon category filter (e.g. Rifle, Pistol) or "all"
    */
   category?: string;
+  floatMin?: number;
+  floatMax?: number;
+  patternIndex?: number;
+  sticker?: string;
   limit?: number;
   offset?: number;
 };
@@ -325,3 +675,57 @@ export const ListMarketplaceItemsSort = {
   price_desc: "price_desc",
   name_asc: "name_asc",
 } as const;
+
+export type ListCatalogItemsParams = {
+  search?: string;
+  category?: string;
+  rarity?: string;
+  sort?: ListCatalogItemsSort;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /**
+   * @minimum 0
+   */
+  offset?: number;
+};
+
+export type ListCatalogItemsSort =
+  (typeof ListCatalogItemsSort)[keyof typeof ListCatalogItemsSort];
+
+export const ListCatalogItemsSort = {
+  name_asc: "name_asc",
+  price_asc: "price_asc",
+  price_desc: "price_desc",
+} as const;
+
+export type GetWalletBalanceParams = {
+  currency?: GetWalletBalanceCurrency;
+};
+
+export type GetWalletBalanceCurrency =
+  (typeof GetWalletBalanceCurrency)[keyof typeof GetWalletBalanceCurrency];
+
+export const GetWalletBalanceCurrency = {
+  USD: "USD",
+  USDT: "USDT",
+  BTC: "BTC",
+} as const;
+
+export type GetWalletLedgerParams = {
+  limit?: number;
+};
+
+export type ListNotificationsParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type RunAdminExecutorBody = {
+  limit?: number;
+};

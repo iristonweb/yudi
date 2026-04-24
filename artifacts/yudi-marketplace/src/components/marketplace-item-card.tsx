@@ -1,14 +1,20 @@
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import type { MarketplaceItem } from "@workspace/api-client-react";
 import { motion } from "framer-motion";
 import { splitMarketHashName } from "@/lib/market-hash";
+import itemPlaceholder from "@/assets/item-placeholder.svg";
 
-const CDN_BASE = "https://community.cloudflare.steamstatic.com/economy/image";
+const STEAM_IMAGE_CDNS = [
+  "https://community.cloudflare.steamstatic.com/economy/image",
+  "https://community.akamai.steamstatic.com/economy/image",
+  "https://community.steamstatic.com/economy/image",
+];
 
-function iconUrl(full: string | null | undefined): string | null {
-  if (!full) return null;
-  if (full.startsWith("http")) return full;
-  return `${CDN_BASE}/${full}`;
+function iconCandidates(full: string | null | undefined): string[] {
+  if (!full) return [];
+  if (full.startsWith("http")) return [full];
+  return STEAM_IMAGE_CDNS.map((base) => `${base}/${full}`);
 }
 
 function conditionLabel(c: string | null | undefined): string {
@@ -32,7 +38,13 @@ export default function MarketplaceItemCard({
 }: MarketplaceItemCardProps) {
   const { title, subtitle } = splitMarketHashName(item.marketHashName);
   const wear = conditionLabel(item.condition);
-  const img = iconUrl(item.iconUrl);
+  const imageCandidates = useMemo(() => iconCandidates(item.iconUrl), [item.iconUrl]);
+  const [imageIndex, setImageIndex] = useState(0);
+  const img = imageCandidates[imageIndex] ?? null;
+  const imageSrc = img ?? itemPlaceholder;
+  useEffect(() => {
+    setImageIndex(0);
+  }, [item.iconUrl]);
   const priceBot = item.previewBotTotal;
   const priceP2p = item.previewP2pTotal;
   const priceMain =
@@ -49,20 +61,15 @@ export default function MarketplaceItemCard({
         <div className="relative aspect-[4/3] flex items-center justify-center p-6 cursor-pointer overflow-hidden">
           <div className="absolute inset-0 market-card-glow opacity-60 group-hover:opacity-100 transition-opacity" />
           <div className="absolute inset-0 bg-gradient-to-t from-background/40 via-transparent to-primary/10 opacity-70" />
-          {img ? (
-            <img
-              src={img}
-              alt={item.marketHashName}
-              className="relative z-10 w-44 h-44 object-contain group-hover:scale-110 transition-transform duration-300 drop-shadow-[0_10px_30px_rgba(0,0,0,0.5)] float-tilt"
-              onError={(e) => {
-                (e.target as HTMLImageElement).style.display = "none";
-              }}
-            />
-          ) : (
-            <span className="relative z-10 text-xs text-muted-foreground font-mono">
-              No image
-            </span>
-          )}
+          <img
+            src={imageSrc}
+            alt={img ? item.marketHashName : `${item.marketHashName} placeholder`}
+            className="relative z-10 w-44 h-44 object-contain group-hover:scale-110 transition-transform duration-300 drop-shadow-[0_10px_30px_rgba(0,0,0,0.5)] float-tilt"
+            onError={() => {
+              if (!img) return;
+              setImageIndex((prev) => prev + 1);
+            }}
+          />
           <div className="absolute top-3 left-3">
             <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground bg-background/70 px-2 py-1 rounded-md border border-border/60">
               {item.weaponCategory}

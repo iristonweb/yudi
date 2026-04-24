@@ -8,12 +8,13 @@ import router from "./routes/index.js";
 import { logger } from "./lib/logger.js";
 import { errorHandler } from "./core/error-handler.js";
 import { isVercelRuntime } from "./runtime.js";
+import { metricsMiddleware } from "./modules/observability/metrics.js";
 
 const app: Express = express();
 const frontendOrigin = process.env.FRONTEND_URL?.trim();
 const previewOriginPattern = process.env.CORS_PREVIEW_ORIGIN_REGEX?.trim();
 
-if (isVercelRuntime()) {
+if (isVercelRuntime() || process.env.TRUST_PROXY === "true") {
   app.set("trust proxy", true);
 }
 
@@ -97,7 +98,8 @@ app.use((_req, res, next) => {
 });
 app.use(cookieParser());
 app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: "128kb" }));
+app.use(metricsMiddleware);
 
 app.get("/", (_req, res) => {
   res.json({

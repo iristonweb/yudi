@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { requireAuth } from "../../middleware/auth.js";
+import { defaultRateLimit, strictRateLimit } from "../../middleware/rate-limit.js";
 import {
   NotFoundError,
   ForbiddenError,
@@ -53,7 +54,7 @@ function parseProfilePatch(raw: unknown): { tradeUrl?: string; email?: string } 
   return payload;
 }
 
-router.get("/:userId", requireAuth, async (req, res, next) => {
+router.get("/:userId", requireAuth, defaultRateLimit, async (req, res, next) => {
   try {
     const userId = parseUserId(String(req.params.userId));
 
@@ -86,7 +87,7 @@ router.get("/:userId", requireAuth, async (req, res, next) => {
   }
 });
 
-router.patch("/:userId", requireAuth, async (req, res, next) => {
+router.patch("/:userId", requireAuth, strictRateLimit, async (req, res, next) => {
   try {
     const userId = parseUserId(String(req.params.userId));
 

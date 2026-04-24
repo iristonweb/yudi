@@ -9,6 +9,7 @@ import {
   pgEnum,
   index,
   uniqueIndex,
+  jsonb,
 } from "drizzle-orm/pg-core";
 import { usersTable } from "./users.js";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
@@ -50,6 +51,8 @@ export const itemsTable = pgTable(
     status: itemStatusEnum("status").notNull().default("available"),
     listedPrice: numeric("listed_price", { precision: 12, scale: 2 }),
     marketBasePrice: numeric("market_base_price", { precision: 12, scale: 2 }),
+    patternIndex: integer("pattern_index"),
+    stickers: jsonb("stickers"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

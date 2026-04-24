@@ -1,9 +1,12 @@
 import { db } from "@workspace/db";
-import { tradesTable, itemsTable } from "@workspace/db/schema";
+import { tradesTable, itemsTable, tradeEventsTable } from "@workspace/db/schema";
 import { and, eq } from "drizzle-orm";
 import { pricingService } from "../pricing/transparent-calculator.service.js";
 import { ConflictError, NotFoundError, AppError } from "../../core/errors.js";
 import { logger } from "../../lib/logger.js";
+import { tradeExecutorService } from "./trade-executor.service.js";
+import { walletService } from "../wallet/wallet.service.js";
+import { riskEngineService } from "../risk/risk-engine.service.js";
 
 export interface CreateTradeInput {
   buyerId: number;
@@ -82,7 +85,7 @@ export class TradeRouterService {
         );
       }
 
-      return tx
+      const [created] = await tx
         .insert(tradesTable)
         .values({
           buyerId: input.buyerId,
@@ -98,7 +101,52 @@ export class TradeRouterService {
           expiresAt,
         })
         .returning();
+
+      await tx.insert(tradeEventsTable).values({
+        tradeId: created!.id,
+        eventType: "created",
+        eventStatus: "ok",
+        actor: "system",
+        payload: {
+          tradeType: input.tradeType,
+          buyerId: input.buyerId,
+          itemId: input.itemId,
+        },
+      });
+      return [created];
     });
+
+    const totalPrice = parseFloat(trade!.totalPrice);
+    const risk = await riskEngineService.evaluateTrade({
+      userId: input.buyerId,
+      tradeId: trade!.id,
+      amount: totalPrice,
+    });
+    if (!risk.allowed) {
+      await db
+        .update(tradesTable)
+        .set({
+          status: "failed",
+          updatedAt: new Date(),
+        })
+        .where(eq(tradesTable.id, trade!.id));
+      throw new AppError(
+        "RISK_REVIEW_REQUIRED",
+        `Trade blocked by risk policy: ${risk.reasonCode}`,
+        409,
+      );
+    }
+
+    await walletService.debitAvailable({
+      userId: input.buyerId,
+      amount: totalPrice,
+      kind: "trade_purchase",
+      tradeId: trade!.id,
+      referenceId: `trade-buy-${trade!.id}`,
+      metadata: "trade creation debit",
+    });
+
+    await tradeExecutorService.enqueueTradeExecution(trade!.id);
 
     logger.info(
       {

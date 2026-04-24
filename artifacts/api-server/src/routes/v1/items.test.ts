@@ -4,7 +4,9 @@ import type { AddressInfo } from "node:net";
 
 const mocks = vi.hoisted(() => {
   const findManyMock = vi.fn();
+  const findManyCatalogMock = vi.fn();
   const findFirstMock = vi.fn();
+  const listCatalogMock = vi.fn();
   const countWhereMock = vi.fn();
   const selectMock = vi.fn(() => ({
     from: () => ({
@@ -13,7 +15,9 @@ const mocks = vi.hoisted(() => {
   }));
   return {
     findManyMock,
+    findManyCatalogMock,
     findFirstMock,
+    listCatalogMock,
     countWhereMock,
     selectMock,
   };
@@ -26,6 +30,9 @@ vi.mock("@workspace/db", () => ({
         findMany: mocks.findManyMock,
         findFirst: mocks.findFirstMock,
       },
+      skinCatalogTable: {
+        findMany: mocks.findManyCatalogMock,
+      },
     },
     select: mocks.selectMock,
   },
@@ -36,6 +43,12 @@ vi.mock("../../modules/pricing/transparent-calculator.service.js", () => ({
     preview: ({ marketBasePrice }: { marketBasePrice: number }) => ({
       finalPrice: marketBasePrice,
     }),
+  },
+}));
+
+vi.mock("../../modules/catalog/steam-catalog-sync.service.js", () => ({
+  steamCatalogSyncService: {
+    listCatalog: mocks.listCatalogMock,
   },
 }));
 
@@ -65,7 +78,15 @@ async function request(pathname: string): Promise<{ status: number; body: unknow
   const app = express();
   app.use("/api/v1/items", router);
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    res.status(500).json({ message: err instanceof Error ? err.message : String(err) });
+    const status =
+      typeof err === "object" &&
+      err !== null &&
+      "statusCode" in err &&
+      typeof (err as { statusCode?: unknown }).statusCode === "number"
+        ? (err as { statusCode: number }).statusCode
+        : 500;
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(status).json({ message });
   });
 
   const server = await new Promise<import("node:http").Server>((resolve) => {
@@ -89,12 +110,16 @@ async function request(pathname: string): Promise<{ status: number; body: unknow
 describe("GET /v1/items", () => {
   beforeEach(() => {
     mocks.findManyMock.mockReset();
+    mocks.findManyCatalogMock.mockReset();
     mocks.findFirstMock.mockReset();
     mocks.selectMock.mockReset();
     mocks.countWhereMock.mockReset();
     mocks.selectMock.mockImplementation(() => ({
       from: () => ({ where: mocks.countWhereMock }),
     }));
+    mocks.findManyCatalogMock.mockResolvedValue([]);
+    mocks.listCatalogMock.mockReset();
+    mocks.listCatalogMock.mockResolvedValue({ skins: [], total: 0 });
   });
 
   afterEach(() => {
@@ -132,5 +157,13 @@ describe("GET /v1/items", () => {
     });
     expect(mocks.selectMock).toHaveBeenCalledTimes(1);
     expect(mocks.findManyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns validation error for invalid catalog limit", async () => {
+    const response = await request("/api/v1/items/catalog?limit=invalid");
+    expect(response.status).toBe(422);
+    expect(response.body).toMatchObject({
+      message: "limit must be a positive integer",
+    });
   });
 });

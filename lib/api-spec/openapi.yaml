@@ -24,6 +24,20 @@ tags:
     description: Withdrawal requests and SLA tracking
   - name: items
     description: Marketplace catalog
+  - name: wallet
+    description: Wallet balances and ledger entries
+  - name: payouts
+    description: Payout requests and statuses
+  - name: kyc
+    description: KYC submission and review lifecycle
+  - name: support
+    description: User support tickets
+  - name: notifications
+    description: In-app user notifications
+  - name: admin
+    description: Admin moderation and execution controls
+  - name: ops
+    description: Operational metrics and queue health
 
 paths:
   /healthz:
@@ -348,6 +362,48 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/trading/trades/{tradeId}/events:
+    get:
+      operationId: listTradeEvents
+      tags: [trading]
+      summary: List trade lifecycle events
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: tradeId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Trade event list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeEventListResponse"
+
+  /v1/trading/trades/{tradeId}/confirm:
+    post:
+      operationId: confirmTrade
+      tags: [trading]
+      summary: Confirm completed trade
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: tradeId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated trade
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trade"
+
   /v1/withdrawals:
     get:
       operationId: listWithdrawals
@@ -455,6 +511,22 @@ paths:
             type: string
             description: Weapon category filter (e.g. Rifle, Pistol) or "all"
         - in: query
+          name: floatMin
+          schema:
+            type: number
+        - in: query
+          name: floatMax
+          schema:
+            type: number
+        - in: query
+          name: patternIndex
+          schema:
+            type: integer
+        - in: query
+          name: sticker
+          schema:
+            type: string
+        - in: query
           name: limit
           schema:
             type: integer
@@ -471,6 +543,76 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ItemListResponse"
+
+  /v1/items/catalog:
+    get:
+      operationId: listCatalogItems
+      tags: [items]
+      summary: List normalized Steam skin catalog entries
+      parameters:
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            type: string
+        - in: query
+          name: rarity
+          schema:
+            type: string
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [name_asc, price_asc, price_desc]
+            default: name_asc
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Catalog entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkinCatalogListResponse"
+              example:
+                skins:
+                  - id: 5
+                    steamItemId: "310776896"
+                    marketHashName: "AK-47 | Neon Rider (Field-Tested)"
+                    displayName: "AK-47 | Neon Rider"
+                    weaponType: "Rifle"
+                    weaponCategory: "Rifle"
+                    rarity: "Covert"
+                    quality: "Field-Tested"
+                    isStatTrak: false
+                    isSouvenir: false
+                    iconUrl: "https://community.cloudflare.steamstatic.com/economy/image/abc123"
+                    marketPrice: 63.4
+                    lastSeenAt: "2026-04-23T13:12:00.000Z"
+                total: 12842
+        "422":
+          description: Invalid filter/query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: limit must be a positive integer
+                code: VALIDATION_ERROR
 
   /v1/items/{itemId}:
     get:
@@ -496,6 +638,819 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/items/seller/my-listings:
+    get:
+      operationId: listMySellerListings
+      tags: [items]
+      summary: List seller listings for current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Seller listing snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SellerListingsResponse"
+
+  /v1/items/seller/listings:
+    post:
+      operationId: createSellerListing
+      tags: [items]
+      summary: Create seller listing
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSellerListingRequest"
+      responses:
+        "201":
+          description: Listing created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketplaceItem"
+
+  /v1/items/seller/listings/{itemId}:
+    patch:
+      operationId: updateSellerListing
+      tags: [items]
+      summary: Update seller listing fields
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: itemId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSellerListingRequest"
+      responses:
+        "200":
+          description: Listing updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketplaceItem"
+
+  /v1/items/seller/listings/{itemId}/delist:
+    post:
+      operationId: delistSellerListing
+      tags: [items]
+      summary: Remove listing from sale
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: itemId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Listing delisted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketplaceItem"
+
+  /v1/wallet/balance:
+    get:
+      operationId: getWalletBalance
+      tags: [wallet]
+      summary: Get current wallet balance
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: currency
+          schema:
+            type: string
+            enum: [USD, USDT, BTC]
+      responses:
+        "200":
+          description: Wallet snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletBalanceResponse"
+
+  /v1/wallet/ledger:
+    get:
+      operationId: getWalletLedger
+      tags: [wallet]
+      summary: List wallet ledger entries
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          description: Wallet ledger list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletLedgerResponse"
+
+  /v1/payouts:
+    get:
+      operationId: listPayouts
+      tags: [payouts]
+      summary: List payout requests for current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Payout list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PayoutListResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: createPayout
+      tags: [payouts]
+      summary: Create a payout request
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePayoutRequest"
+      responses:
+        "201":
+          description: Payout queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PayoutRequest"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Insufficient funds or risk conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/kyc:
+    get:
+      operationId: listKycReviews
+      tags: [kyc]
+      summary: List KYC records for current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: KYC review list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KycReviewListResponse"
+
+  /v1/kyc/submit:
+    post:
+      operationId: submitKyc
+      tags: [kyc]
+      summary: Submit KYC documents
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKycReviewRequest"
+      responses:
+        "201":
+          description: KYC submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KycReview"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/support/tickets:
+    get:
+      operationId: listSupportTickets
+      tags: [support]
+      summary: List support tickets for current user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Support ticket list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportTicketListResponse"
+              example:
+                tickets:
+                  - id: 41
+                    subject: Trade offer expired
+                    description: I accepted the offer but trade was marked as expired.
+                    status: open
+                    priority: high
+                    assignedTo: support-operator-eu
+                    createdAt: "2026-04-23T09:11:00.000Z"
+                    updatedAt: "2026-04-23T09:18:24.000Z"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Unauthorized
+                code: UNAUTHORIZED
+    post:
+      operationId: createSupportTicket
+      tags: [support]
+      summary: Create support ticket
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSupportTicketRequest"
+            example:
+              subject: Withdrawal pending over SLA
+              description: My withdrawal is still queued after 2 hours.
+              priority: urgent
+      responses:
+        "201":
+          description: Support ticket created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportTicket"
+              example:
+                id: 93
+                subject: Withdrawal pending over SLA
+                description: My withdrawal is still queued after 2 hours.
+                status: open
+                priority: urgent
+                assignedTo: null
+                createdAt: "2026-04-23T10:20:00.000Z"
+                updatedAt: "2026-04-23T10:20:00.000Z"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Unauthorized
+                code: UNAUTHORIZED
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: subject and description are required
+                code: VALIDATION_ERROR
+
+  /v1/notifications:
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      summary: List in-app notifications
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 30
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Notification list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationListResponse"
+              example:
+                notifications:
+                  - id: 311
+                    channel: in_app
+                    title: Payout approved
+                    message: Your payout request #154 was approved.
+                    isRead: false
+                    createdAt: "2026-04-23T08:40:00.000Z"
+                    readAt: null
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Unauthorized
+                code: UNAUTHORIZED
+
+  /v1/notifications/{notificationId}/read:
+    post:
+      operationId: markNotificationAsRead
+      tags: [notifications]
+      summary: Mark a notification as read
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: notificationId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSimpleSuccessResponse"
+              example:
+                success: true
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Unauthorized
+                code: UNAUTHORIZED
+        "404":
+          description: Notification not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Notification with id 99999 not found
+                code: NOT_FOUND
+        "422":
+          description: Invalid notification identifier
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: notificationId must be positive integer
+                code: VALIDATION_ERROR
+
+  /v1/admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      tags: [admin]
+      summary: Get moderation and queue dashboard
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Admin dashboard snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboardResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden (admin only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/admin/executor/run:
+    post:
+      operationId: runAdminExecutor
+      tags: [admin]
+      summary: Manually process due execution jobs
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                limit:
+                  type: integer
+      responses:
+        "200":
+          description: Execution run summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminExecutorRunResponse"
+
+  /v1/admin/catalog/sync:
+    post:
+      operationId: syncSteamCatalogByAdmin
+      tags: [admin]
+      summary: Trigger Steam catalog synchronization
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCatalogSyncRequest"
+            example:
+              query: ""
+              count: 100
+              maxPages: 200
+      responses:
+        "200":
+          description: Catalog sync result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCatalogSyncResponse"
+              example:
+                success: true
+                query: ""
+                fetched: 8200
+                upserted: 8200
+                inserted: 1400
+                updated: 6800
+                totalCount: 41080
+                pages: 82
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Unauthorized
+                code: UNAUTHORIZED
+        "403":
+          description: Forbidden (admin only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Admin access required
+                code: FORBIDDEN
+        "422":
+          description: Invalid sync payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: maxPages must be a positive integer
+                code: VALIDATION_ERROR
+
+  /v1/admin/queue:
+    get:
+      operationId: getAdminQueue
+      tags: [admin]
+      summary: View execution queue state
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Queue snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminQueueResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden (admin only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/admin/trades/{tradeId}/complete:
+    post:
+      operationId: completeTradeByAdmin
+      tags: [admin]
+      summary: Mark trade as completed manually
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: tradeId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Trade marked as completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSimpleSuccessResponse"
+        "404":
+          description: Trade not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Invalid trade identifier
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/admin/risk-flags:
+    get:
+      operationId: listAdminRiskFlags
+      tags: [admin]
+      summary: List open risk flags
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Open risk flags
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRiskFlagListResponse"
+
+  /v1/admin/payouts/{payoutId}/decision:
+    post:
+      operationId: decidePayoutRequest
+      tags: [admin]
+      summary: Approve or reject payout request
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: payoutId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminDecisionRequest"
+      responses:
+        "200":
+          description: Payout decision result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDecisionResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden (admin only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Payout request not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Invalid decision payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/admin/kyc/{reviewId}/decision:
+    post:
+      operationId: decideKycReview
+      tags: [admin]
+      summary: Approve or reject KYC review
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: reviewId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminDecisionRequest"
+      responses:
+        "200":
+          description: KYC decision result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDecisionResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden (admin only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: KYC review not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/admin/risk-flags/{flagId}/resolve:
+    post:
+      operationId: resolveRiskFlagByAdmin
+      tags: [admin]
+      summary: Resolve risk flag with review note
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: flagId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminResolveRiskFlagRequest"
+      responses:
+        "200":
+          description: Risk flag resolved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSimpleSuccessResponse"
+        "404":
+          description: Risk flag not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Invalid flag identifier
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/admin/support/{ticketId}/assign:
+    post:
+      operationId: assignSupportTicketByAdmin
+      tags: [admin]
+      summary: Assign support ticket to an operator
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: ticketId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminAssignSupportTicketRequest"
+      responses:
+        "200":
+          description: Support ticket assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSimpleSuccessResponse"
+        "404":
+          description: Support ticket not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Invalid assignment payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/ops/metrics:
+    get:
+      operationId: getOpsMetrics
+      tags: [ops]
+      summary: Get runtime and queue metrics
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Ops metrics snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsMetricsResponse"
+              example:
+                timestamp: "2026-04-23T10:25:00.000Z"
+                trades:
+                  pending: 17
+                  completed: 2014
+                withdrawals:
+                  queued: 8
+                execution:
+                  deadLetter: 1
+                risk:
+                  openFlags: 6
+                payouts:
+                  queued: 12
+                support:
+                  openTickets: 14
+                http:
+                  requestsByRoute:
+                    GET /v1/items: 12344
+                    POST /v1/trading/trades: 744
+                    GET /v1/ops/metrics::slow: 4
+                  responsesByStatus:
+                    GET 200: 12920
+                    POST 201: 688
+                    POST 422: 33
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Unauthorized
+                code: UNAUTHORIZED
+        "403":
+          description: Forbidden (admin only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: Admin access required
+                code: FORBIDDEN
 
 components:
   securitySchemes:
@@ -839,6 +1794,40 @@ components:
         - trades
         - total
 
+    TradeEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+        eventType:
+          type: string
+        eventStatus:
+          type: string
+        actor:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - eventType
+        - eventStatus
+        - actor
+        - createdAt
+
+    TradeEventListResponse:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/TradeEvent"
+      required:
+        - events
+
     CreateTradeRequest:
       type: object
       properties:
@@ -925,6 +1914,8 @@ components:
       properties:
         id:
           type: integer
+        ownerId:
+          type: integer
         marketHashName:
           type: string
         iconUrl:
@@ -954,6 +1945,13 @@ components:
         marketBasePrice:
           type: number
           nullable: true
+        patternIndex:
+          type: integer
+          nullable: true
+        stickers:
+          type: array
+          items:
+            type: string
         weaponCategory:
           type: string
         previewBotTotal:
@@ -962,6 +1960,7 @@ components:
           type: number
       required:
         - id
+        - ownerId
         - marketHashName
         - isStatTrak
         - isSouvenir
@@ -969,6 +1968,559 @@ components:
         - weaponCategory
         - previewBotTotal
         - previewP2pTotal
+
+    SellerListingsResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MarketplaceItem"
+        summary:
+          type: object
+          properties:
+            total:
+              type: integer
+            active:
+              type: integer
+          required:
+            - total
+            - active
+      required:
+        - items
+        - summary
+
+    CreateSellerListingRequest:
+      type: object
+      properties:
+        itemId:
+          type: integer
+        listedPrice:
+          type: number
+      required:
+        - itemId
+        - listedPrice
+
+    UpdateSellerListingRequest:
+      type: object
+      properties:
+        listedPrice:
+          type: number
+        patternIndex:
+          type: integer
+        stickers:
+          type: array
+          items:
+            type: string
+
+    WalletBalanceResponse:
+      type: object
+      properties:
+        accountId:
+          type: integer
+        currency:
+          type: string
+        availableBalance:
+          type: number
+        holdBalance:
+          type: number
+      required:
+        - accountId
+        - currency
+        - availableBalance
+        - holdBalance
+
+    WalletLedgerEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        direction:
+          type: string
+        kind:
+          type: string
+        amount:
+          type: number
+        referenceId:
+          type: string
+        tradeId:
+          type: integer
+          nullable: true
+        withdrawalId:
+          type: integer
+          nullable: true
+        metadata:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - direction
+        - kind
+        - amount
+        - referenceId
+        - createdAt
+
+    WalletLedgerResponse:
+      type: object
+      properties:
+        accountId:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/WalletLedgerEntry"
+      required:
+        - accountId
+        - entries
+
+    PayoutRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        method:
+          type: string
+          enum: [card, crypto]
+        status:
+          type: string
+        amount:
+          type: number
+        destinationMasked:
+          type: string
+        providerRef:
+          type: string
+          nullable: true
+        riskNote:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - method
+        - status
+        - amount
+        - destinationMasked
+        - createdAt
+
+    PayoutListResponse:
+      type: object
+      properties:
+        payouts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PayoutRequest"
+      required:
+        - payouts
+
+    CreatePayoutRequest:
+      type: object
+      properties:
+        method:
+          type: string
+          enum: [card, crypto]
+        amount:
+          type: number
+        destinationMasked:
+          type: string
+      required:
+        - method
+        - amount
+        - destinationMasked
+
+    KycReview:
+      type: object
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+        documentType:
+          type: string
+        documentRef:
+          type: string
+        reviewNote:
+          type: string
+          nullable: true
+        reviewedBy:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - status
+        - documentType
+        - documentRef
+        - createdAt
+        - updatedAt
+
+    KycReviewListResponse:
+      type: object
+      properties:
+        reviews:
+          type: array
+          items:
+            $ref: "#/components/schemas/KycReview"
+      required:
+        - reviews
+
+    CreateKycReviewRequest:
+      type: object
+      properties:
+        documentType:
+          type: string
+        documentRef:
+          type: string
+      required:
+        - documentType
+        - documentRef
+
+    SupportTicket:
+      type: object
+      properties:
+        id:
+          type: integer
+        subject:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+        priority:
+          type: string
+        assignedTo:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - subject
+        - description
+        - status
+        - priority
+        - createdAt
+        - updatedAt
+
+    SupportTicketListResponse:
+      type: object
+      properties:
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupportTicket"
+      required:
+        - tickets
+
+    CreateSupportTicketRequest:
+      type: object
+      properties:
+        subject:
+          type: string
+        description:
+          type: string
+        priority:
+          type: string
+          enum: [low, normal, high, urgent]
+      required:
+        - subject
+        - description
+
+    Notification:
+      type: object
+      properties:
+        id:
+          type: integer
+        channel:
+          type: string
+        title:
+          type: string
+        message:
+          type: string
+        isRead:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - id
+        - channel
+        - title
+        - message
+        - isRead
+        - createdAt
+
+    NotificationListResponse:
+      type: object
+      properties:
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notification"
+      required:
+        - notifications
+
+    AdminDecisionRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [approve, reject]
+        note:
+          type: string
+      required:
+        - action
+
+    AdminSimpleSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+      required:
+        - success
+
+    AdminDecisionResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        status:
+          type: string
+      required:
+        - success
+        - status
+
+    AdminExecutorJobResult:
+      type: object
+      properties:
+        jobId:
+          type: integer
+        outcome:
+          type: string
+      required:
+        - jobId
+        - outcome
+
+    AdminExecutorRunResponse:
+      type: object
+      properties:
+        processed:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminExecutorJobResult"
+      required:
+        - processed
+        - results
+
+    AdminRiskFlag:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        tradeId:
+          type: integer
+          nullable: true
+        reasonCode:
+          type: string
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+        status:
+          type: string
+          enum: [open, reviewing, resolved, dismissed]
+        signalValue:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - reasonCode
+        - severity
+        - status
+        - createdAt
+
+    AdminRiskFlagListResponse:
+      type: object
+      properties:
+        flags:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminRiskFlag"
+      required:
+        - flags
+
+    AdminResolveRiskFlagRequest:
+      type: object
+      properties:
+        note:
+          type: string
+
+    AdminAssignSupportTicketRequest:
+      type: object
+      properties:
+        assignee:
+          type: string
+      required:
+        - assignee
+
+    AdminQueueItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+        status:
+          type: string
+        tradeId:
+          type: integer
+          nullable: true
+        withdrawalId:
+          type: integer
+          nullable: true
+        attempts:
+          type: integer
+        maxAttempts:
+          type: integer
+        lastError:
+          type: string
+          nullable: true
+        nextRunAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - type
+        - status
+        - attempts
+        - maxAttempts
+        - nextRunAt
+
+    AdminQueueResponse:
+      type: object
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminQueueItem"
+      required:
+        - jobs
+
+    AdminDashboardResponse:
+      type: object
+      properties:
+        openRiskFlags:
+          type: integer
+        queuedPayouts:
+          type: integer
+        openSupportTickets:
+          type: integer
+        queuedExecutionJobs:
+          type: integer
+      required:
+        - openRiskFlags
+        - queuedPayouts
+        - openSupportTickets
+        - queuedExecutionJobs
+
+    OpsMetricsResponse:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        trades:
+          type: object
+          properties:
+            pending:
+              type: integer
+            completed:
+              type: integer
+          required:
+            - pending
+            - completed
+        withdrawals:
+          type: object
+          properties:
+            queued:
+              type: integer
+          required:
+            - queued
+        execution:
+          type: object
+          properties:
+            deadLetter:
+              type: integer
+          required:
+            - deadLetter
+        risk:
+          type: object
+          properties:
+            openFlags:
+              type: integer
+          required:
+            - openFlags
+        payouts:
+          type: object
+          properties:
+            queued:
+              type: integer
+          required:
+            - queued
+        support:
+          type: object
+          properties:
+            openTickets:
+              type: integer
+          required:
+            - openTickets
+        http:
+          type: object
+          properties:
+            requestsByRoute:
+              type: object
+              additionalProperties:
+                type: integer
+            responsesByStatus:
+              type: object
+              additionalProperties:
+                type: integer
+          required:
+            - requestsByRoute
+            - responsesByStatus
+      required:
+        - timestamp
+        - trades
+        - withdrawals
+        - execution
+        - risk
+        - payouts
+        - support
+        - http
 
     ItemListResponse:
       type: object
@@ -982,3 +2534,100 @@ components:
       required:
         - items
         - total
+
+    SkinCatalogEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        steamItemId:
+          type: string
+        marketHashName:
+          type: string
+        displayName:
+          type: string
+        weaponType:
+          type: string
+          nullable: true
+        weaponCategory:
+          type: string
+          nullable: true
+        rarity:
+          type: string
+          nullable: true
+        quality:
+          type: string
+          nullable: true
+        isStatTrak:
+          type: boolean
+        isSouvenir:
+          type: boolean
+        iconUrl:
+          type: string
+          nullable: true
+        marketPrice:
+          type: number
+          nullable: true
+        lastSeenAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - steamItemId
+        - marketHashName
+        - displayName
+        - isStatTrak
+        - isSouvenir
+        - lastSeenAt
+
+    SkinCatalogListResponse:
+      type: object
+      properties:
+        skins:
+          type: array
+          items:
+            $ref: "#/components/schemas/SkinCatalogEntry"
+        total:
+          type: integer
+      required:
+        - skins
+        - total
+
+    AdminCatalogSyncRequest:
+      type: object
+      properties:
+        query:
+          type: string
+        count:
+          type: integer
+        maxPages:
+          type: integer
+
+    AdminCatalogSyncResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        query:
+          type: string
+        fetched:
+          type: integer
+        upserted:
+          type: integer
+        inserted:
+          type: integer
+        updated:
+          type: integer
+        totalCount:
+          type: integer
+        pages:
+          type: integer
+      required:
+        - success
+        - query
+        - fetched
+        - upserted
+        - inserted
+        - updated
+        - totalCount
+        - pages

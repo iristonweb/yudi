@@ -4,6 +4,8 @@
 
 - [ ] API env configured (`DATABASE_URL`, `SESSION_SECRET`, `FRONTEND_URL`).
 - [ ] Production API uses `KV_REST_API_URL` + `KV_REST_API_TOKEN` for distributed rate limiting (or accepted risk documented).
+- [ ] `ADMIN_USER_IDS` configured for moderation, risk, and execution control endpoints.
+- [ ] `ENABLE_BACKGROUND_WORKERS=true` and `BACKGROUND_WORKER_INTERVAL_MS` set for trade/withdraw execution queue.
 - [ ] `DATABASE_URL` points to managed external Postgres (not localhost/private-only host).
 - [ ] If preview environment is used, `CORS_PREVIEW_ORIGIN_REGEX` is configured on API project.
 - [ ] Marketplace env configured (`VITE_API_BASE_URL`).
@@ -14,6 +16,9 @@
 - [ ] Smoke checks passed (`pnpm smoke:release`).
 - [ ] Manual Steam login flow verified on production URL.
 - [ ] Catalog load + buy flow + withdrawal flow manually verified.
+- [ ] Wallet flows verified: mock deposit, ledger entries, payout request creation, and payout admin decision.
+- [ ] Seller flow verified: list item, update listing, delist, and filter by float/pattern/stickers.
+- [ ] KYC submission and admin approval/rejection verified.
 
 ## Launch Window (T-0)
 
@@ -31,6 +36,8 @@
 - [ ] Check p95 latency and cold-start behavior.
 - [ ] Verify no sustained `RATE_LIMITED` anomalies.
 - [ ] Confirm no spike in support tickets on login/catalog.
+- [ ] Confirm `execution_jobs` has no growing dead-letter backlog.
+- [ ] Confirm `risk_flags` alert volume remains within expected baseline.
 
 ## Canary/Fallback
 

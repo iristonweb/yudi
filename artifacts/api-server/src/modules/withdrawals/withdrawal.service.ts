@@ -3,6 +3,7 @@ import { withdrawRequestsTable, itemsTable } from "@workspace/db/schema";
 import { and, eq } from "drizzle-orm";
 import { NotFoundError, AppError } from "../../core/errors.js";
 import { logger } from "../../lib/logger.js";
+import { tradeExecutorService } from "../trading/trade-executor.service.js";
 
 export interface CreateWithdrawalInput {
   userId: number;
@@ -79,6 +80,8 @@ export class WithdrawalService {
       },
       "Withdrawal queued",
     );
+
+    await tradeExecutorService.enqueueWithdrawalExecution(withdrawal!.id);
 
     return withdrawal;
   }

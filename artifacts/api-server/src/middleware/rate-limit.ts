@@ -41,8 +41,7 @@ export function createRateLimit(options: RateLimitOptions) {
       );
     }
 
-    const key =
-      req.ip ?? req.headers["x-forwarded-for"]?.toString() ?? "unknown";
+    const key = req.ip ?? "unknown";
     void (async () => {
       const result = hasDistributedKv
         ? await consumeDistributedLimit(key, options)

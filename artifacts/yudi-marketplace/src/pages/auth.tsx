@@ -100,6 +100,11 @@ export default function Auth() {
             <p className="text-xs text-center text-muted-foreground font-mono">
               By signing in you agree to our trading terms and conditions
             </p>
+            <p className="text-[11px] text-center text-muted-foreground/90 font-mono leading-relaxed">
+              Steam controls extra verification prompts. If you are already signed in on
+              steamcommunity.com, mobile app or Face ID confirmation may be skipped.
+              Use a private window or sign out of Steam to test full challenge flow.
+            </p>
           </div>
 
           <div className="border-t border-border/80 pt-4 space-y-2">

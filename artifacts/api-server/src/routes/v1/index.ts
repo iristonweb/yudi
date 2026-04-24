@@ -38,5 +38,12 @@ lazyMount("/inventory", () => import("./inventory.js"));
 lazyMount("/pricing", () => import("./pricing.js"));
 lazyMount("/trading/trades", () => import("./trading.js"));
 lazyMount("/withdrawals", () => import("./withdrawals.js"));
+lazyMount("/wallet", () => import("./wallet.js"));
+lazyMount("/payouts", () => import("./payouts.js"));
+lazyMount("/kyc", () => import("./kyc.js"));
+lazyMount("/support", () => import("./support.js"));
+lazyMount("/notifications", () => import("./notifications.js"));
+lazyMount("/admin", () => import("./admin.js"));
+lazyMount("/ops", () => import("./ops.js"));
 
 export default v1;

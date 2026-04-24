@@ -16,6 +16,9 @@
 - `SESSION_COOKIE_SECURE=true`
 - `KV_REST_API_URL` and `KV_REST_API_TOKEN` (recommended for distributed rate limit)
 - `CORS_PREVIEW_ORIGIN_REGEX` (recommended if you use preview frontend deployments)
+- `ADMIN_USER_IDS` (comma-separated numeric user IDs for admin/risk/support operations)
+- `ENABLE_BACKGROUND_WORKERS=true` (required for automatic trade/withdraw execution)
+- `BACKGROUND_WORKER_INTERVAL_MS` (optional, defaults to 5000)
 
 ### Marketplace project
 
@@ -39,6 +42,12 @@
 7. Run manual Steam login E2E:
    - `/auth` -> Steam redirect -> callback -> user visible in header.
 8. Confirm marketplace list loads and item detail opens.
+9. Confirm admin queue and metrics endpoints:
+   - `GET /api/v1/admin/queue`
+   - `GET /api/v1/ops/metrics`
+10. Confirm wallet/payout flow:
+   - `POST /api/v1/wallet/deposit/mock`
+   - `POST /api/v1/payouts`
 
 ## Troubleshooting Fast Path
 
@@ -69,7 +78,9 @@
 - Alert conditions (minimum):
   - readiness endpoint returning `503` for > 3 minutes,
   - 5xx rate > 2% for 5 minutes,
-  - Steam callback failures above baseline.
+  - Steam callback failures above baseline,
+  - `execution_jobs.dead_letter` above threshold,
+  - open `risk_flags` growth above baseline.
 
 ## Incident Response
 

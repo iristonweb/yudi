@@ -1,4 +1,6 @@
 const DEFAULT_COOKIE_NAME = "yudi_session";
+const DEFAULT_CSRF_COOKIE_SUFFIX = "_csrf";
+const DEFAULT_CSRF_HEADER_NAME = "x-csrf-token";
 const DEFAULT_COOKIE_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 function parseBoolean(value: string | undefined): boolean | undefined {
@@ -12,6 +14,14 @@ function parseBoolean(value: string | undefined): boolean | undefined {
 export function getSessionCookieName(): string {
   const raw = process.env.SESSION_COOKIE_NAME?.trim();
   return raw && raw.length > 0 ? raw : DEFAULT_COOKIE_NAME;
+}
+
+export function getSessionCsrfCookieName(): string {
+  return `${getSessionCookieName()}${DEFAULT_CSRF_COOKIE_SUFFIX}`;
+}
+
+export function getSessionCsrfHeaderName(): string {
+  return DEFAULT_CSRF_HEADER_NAME;
 }
 
 export function getSessionTtlSeconds(): number {

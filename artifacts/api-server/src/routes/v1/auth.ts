@@ -4,6 +4,7 @@ import {
   type Request,
   type Response,
 } from "express";
+import { randomUUID } from "node:crypto";
 import { steamAuthService } from "../../modules/auth/steam-auth.service.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { strictRateLimit } from "../../middleware/rate-limit.js";
@@ -16,6 +17,7 @@ import { logger } from "../../lib/logger.js";
 import {
   getSessionCookieDomain,
   getSessionCookieName,
+  getSessionCsrfCookieName,
   getSessionSameSite,
   getSessionTtlSeconds,
   shouldUseSecureCookies,
@@ -170,8 +172,17 @@ function safeSteamAuthRedirectSuccess(
     return;
   }
   try {
+    const csrfToken = randomUUID();
     res.cookie(getSessionCookieName(), token, {
       httpOnly: true,
+      secure: shouldUseSecureCookies(),
+      sameSite: getSessionSameSite(),
+      domain: getSessionCookieDomain(),
+      path: "/",
+      maxAge: getSessionTtlSeconds() * 1000,
+    });
+    res.cookie(getSessionCsrfCookieName(), csrfToken, {
+      httpOnly: false,
       secure: shouldUseSecureCookies(),
       sameSite: getSessionSameSite(),
       domain: getSessionCookieDomain(),
@@ -309,6 +320,13 @@ router.post("/logout", (_req, res) => {
 function clearSessionCookie(res: Response): void {
   res.clearCookie(getSessionCookieName(), {
     httpOnly: true,
+    secure: shouldUseSecureCookies(),
+    sameSite: getSessionSameSite(),
+    domain: getSessionCookieDomain(),
+    path: "/",
+  });
+  res.clearCookie(getSessionCsrfCookieName(), {
+    httpOnly: false,
     secure: shouldUseSecureCookies(),
     sameSite: getSessionSameSite(),
     domain: getSessionCookieDomain(),

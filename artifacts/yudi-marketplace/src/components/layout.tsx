@@ -35,8 +35,13 @@ export default function Layout({ children }: LayoutProps) {
     { href: "/", label: "Marketplace" },
     { href: "/trades", label: "Trades" },
     { href: "/withdrawals", label: "Withdrawals" },
+    { href: "/wallet", label: "Wallet" },
+    { href: "/seller", label: "Seller" },
     { href: "/pricing", label: "Pricing" },
   ];
+  if (user && !hasAuthServiceIssue) {
+    navLinks.push({ href: "/admin", label: "Admin" });
+  }
 
   const handleLogout = () => {
     logout.mutate(undefined, {

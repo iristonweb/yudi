@@ -3,6 +3,7 @@ import app from "./app.js";
 import { logger } from "./lib/logger.js";
 import { isVercelRuntime } from "./runtime.js";
 import { validateCriticalEnv } from "./config/validate-env.js";
+import { startBackgroundWorkers } from "./modules/trading/background-workers.js";
 
 validateCriticalEnv();
 
@@ -10,6 +11,7 @@ validateCriticalEnv();
 // Only call listen() when we have PORT and are not on Vercel. If system env is stripped so isVercelRuntime()
 // is false but PORT is unset (typical serverless), do not throw in production — export app only.
 if (!isVercelRuntime()) {
+  startBackgroundWorkers();
   const rawPort = process.env["PORT"];
 
   if (rawPort) {

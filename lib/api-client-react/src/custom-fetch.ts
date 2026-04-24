@@ -10,6 +10,8 @@ export type AuthTokenGetter = () => Promise<string | null> | string | null;
 
 const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
+const DEFAULT_SESSION_COOKIE_NAME = "yudi_session";
+const CSRF_HEADER_NAME = "X-CSRF-Token";
 
 // ---------------------------------------------------------------------------
 // Module-level configuration
@@ -52,6 +54,29 @@ function resolveMethod(input: RequestInfo | URL, explicitMethod?: string): strin
   if (explicitMethod) return explicitMethod.toUpperCase();
   if (isRequest(input)) return input.method.toUpperCase();
   return "GET";
+}
+
+function resolveCsrfTokenFromCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const configuredSessionCookie =
+    typeof globalThis === "object" &&
+    "__YUDI_SESSION_COOKIE_NAME" in globalThis &&
+    typeof (globalThis as Record<string, unknown>).__YUDI_SESSION_COOKIE_NAME === "string"
+      ? String((globalThis as Record<string, unknown>).__YUDI_SESSION_COOKIE_NAME)
+      : DEFAULT_SESSION_COOKIE_NAME;
+  const cookies = document.cookie
+    .split(";")
+    .map((chunk) => chunk.trim())
+    .filter(Boolean);
+  const explicit = cookies.find((entry) =>
+    entry.startsWith(`${configuredSessionCookie}_csrf=`),
+  );
+  if (explicit) {
+    return decodeURIComponent(explicit.split("=", 2)[1] ?? "");
+  }
+  const fallback = cookies.find((entry) => entry.split("=", 1)[0]?.endsWith("_csrf"));
+  if (!fallback) return null;
+  return decodeURIComponent(fallback.split("=", 2)[1] ?? "");
 }
 
 // Use loose check for URL — some runtimes (e.g. React Native) polyfill URL
@@ -355,6 +380,15 @@ export async function customFetch<T = unknown>(
     const token = await _authTokenGetter();
     if (token) {
       headers.set("authorization", `Bearer ${token}`);
+    }
+  }
+  if (
+    (method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE") &&
+    !headers.has(CSRF_HEADER_NAME)
+  ) {
+    const csrfToken = resolveCsrfTokenFromCookie();
+    if (csrfToken) {
+      headers.set(CSRF_HEADER_NAME, csrfToken);
     }
   }
 

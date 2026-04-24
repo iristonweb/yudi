@@ -1,0 +1,273 @@
+{
+  "info": {
+    "name": "N4R Admin API",
+    "_postman_id": "f8d1d8c4-ea03-4f58-9a62-e7f7d95f4f31",
+    "description": "Admin and ops collection for manual operations without admin UI.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.example.com"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "payoutId",
+      "value": "1"
+    },
+    {
+      "key": "reviewId",
+      "value": "1"
+    },
+    {
+      "key": "flagId",
+      "value": "1"
+    },
+    {
+      "key": "ticketId",
+      "value": "1"
+    },
+    {
+      "key": "tradeId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Admin Dashboard",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/dashboard"
+      }
+    },
+    {
+      "name": "Ops Metrics",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/ops/metrics"
+      }
+    },
+    {
+      "name": "Admin Queue",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/queue"
+      }
+    },
+    {
+      "name": "Risk Flags List",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/risk-flags"
+      }
+    },
+    {
+      "name": "Run Executor",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"limit\": 50\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/admin/executor/run"
+      }
+    },
+    {
+      "name": "Complete Trade",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/trades/{{tradeId}}/complete"
+      }
+    },
+    {
+      "name": "Payout Approve",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"approve\",\n  \"note\": \"KYC verified, velocity checks passed.\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/admin/payouts/{{payoutId}}/decision"
+      }
+    },
+    {
+      "name": "Payout Reject",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"reject\",\n  \"note\": \"High-risk payout pattern. Manual review required.\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/admin/payouts/{{payoutId}}/decision"
+      }
+    },
+    {
+      "name": "KYC Approve",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"approve\",\n  \"note\": \"Document validated against profile data.\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/admin/kyc/{{reviewId}}/decision"
+      }
+    },
+    {
+      "name": "KYC Reject",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"reject\",\n  \"note\": \"Document mismatch with profile data.\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/admin/kyc/{{reviewId}}/decision"
+      }
+    },
+    {
+      "name": "Resolve Risk Flag",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"note\": \"False positive confirmed by inventory history.\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/admin/risk-flags/{{flagId}}/resolve"
+      }
+    },
+    {
+      "name": "Assign Support Ticket",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"assignee\": \"support-operator-eu\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/admin/support/{{ticketId}}/assign"
+      }
+    },
+    {
+      "name": "Sync Steam Catalog",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"query\": \"\",\n  \"count\": 100,\n  \"maxPages\": 200\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/admin/catalog/sync"
+      }
+    }
+  ]
+}

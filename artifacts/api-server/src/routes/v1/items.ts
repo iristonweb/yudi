@@ -14,6 +14,14 @@ const router = Router();
 
 type SortKey = "price_asc" | "price_desc" | "name_asc";
 
+function normalizeCategoryValue(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ");
+}
+
 function mapItemRow(
   item: typeof itemsTable.$inferSelect,
   catalogByHash: ReadonlyMap<string, typeof skinCatalogTable.$inferSelect>,
@@ -121,7 +129,7 @@ router.get("/", defaultRateLimit, async (req, res, next) => {
     const whereClause =
       conditions.length === 1 ? conditions[0] : and(...conditions);
 
-    const normalizedCategory = category.toLowerCase();
+    const normalizedCategory = normalizeCategoryValue(category);
     const canUseSqlPagination = sort === "name_asc" && !normalizedCategory;
 
     let total = 0;
@@ -149,7 +157,7 @@ router.get("/", defaultRateLimit, async (req, res, next) => {
 
       if (normalizedCategory) {
         mapped = mapped.filter(
-          (m) => m.weaponCategory.toLowerCase() === normalizedCategory,
+          (m) => normalizeCategoryValue(m.weaponCategory) === normalizedCategory,
         );
       }
       if (!Number.isNaN(floatMin)) {

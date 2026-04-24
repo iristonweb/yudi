@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Link } from "wouter";
 import Layout from "@/components/layout";
 import {
   ApiError,
@@ -25,6 +26,7 @@ export default function AdminPage() {
   const [queue, setQueue] = useState<GetAdminQueueQueryResult["jobs"]>([]);
   const [flags, setFlags] = useState<ListAdminRiskFlagsQueryResult["flags"]>([]);
   const [loading, setLoading] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
@@ -69,6 +71,7 @@ export default function AdminPage() {
   const loadAdminData = async () => {
     setLoading(true);
     setError(null);
+    setForbidden(false);
     try {
       const [d, m, q, r] = await Promise.all([
         getAdminDashboard(),
@@ -81,6 +84,9 @@ export default function AdminPage() {
       setQueue(q.jobs);
       setFlags(r.flags);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403) {
+        setForbidden(true);
+      }
       setError(explainAdminError(err, "Failed to load admin data"));
     } finally {
       setLoading(false);
@@ -212,6 +218,34 @@ export default function AdminPage() {
       setError(explainAdminError(err, "Trade completion failed"));
     }
   };
+
+  if (forbidden) {
+    return (
+      <Layout>
+        <div className="max-w-2xl mx-auto">
+          <div className="hud-panel p-6 border border-destructive/35 bg-destructive/10 space-y-3">
+            <h1 className="text-xl font-bold tracking-tight">Admin access required</h1>
+            <p className="text-sm font-mono text-muted-foreground">
+              This route is protected by server-side role checks. Sign in with an
+              admin account or return to the marketplace.
+            </p>
+            <div className="flex gap-3">
+              <Link href="/auth">
+                <button className="px-3 py-2 text-sm rounded border border-primary/40 text-primary">
+                  Sign in
+                </button>
+              </Link>
+              <Link href="/">
+                <button className="px-3 py-2 text-sm rounded border border-border text-muted-foreground">
+                  Back to marketplace
+                </button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
@@ -374,7 +408,7 @@ function MetricCard({
   return (
     <div className="market-panel p-4">
       <p className="text-xs font-mono text-muted-foreground">{label}</p>
-      <p className="text-2xl font-bold mt-1">{loading ? "..." : (value ?? 0)}</p>
+      <p className="text-2xl font-bold mt-1">{loading ? "..." : (value ?? "—")}</p>
     </div>
   );
 }

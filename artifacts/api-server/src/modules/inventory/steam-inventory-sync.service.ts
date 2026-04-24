@@ -65,6 +65,8 @@ interface SyncTrustDecision {
   reason: string | null;
 }
 
+type SyncStatus = "trusted" | "suspicious";
+
 interface UpsertSummary {
   inserted: number;
   updated: number;
@@ -183,10 +185,31 @@ function decideSyncTrust(diagnostics: SyncDiagnostics): SyncTrustDecision {
   return { trusted: true, reason: null };
 }
 
+function buildSyncWarning(reason: string | null): string | null {
+  if (!reason) return null;
+  if (reason === "inventory-count-without-assets") {
+    return "Steam inventory reported item count but returned no assets.";
+  }
+  if (reason === "all-assets-filtered-out") {
+    return "Steam response assets could not be normalized into marketable items.";
+  }
+  if (reason === "steam-response-empty") {
+    return "Steam inventory response was empty.";
+  }
+  return "Steam inventory response looked suspicious.";
+}
+
 class SteamInventorySyncService {
   private readonly cache = new Map<
     string,
-    { cachedAt: string; expiresAt: number; items: NormalizedInventoryItem[] }
+    {
+      cachedAt: string;
+      expiresAt: number;
+      items: NormalizedInventoryItem[];
+      syncStatus: SyncStatus;
+      syncWarning: string | null;
+      diagnostics: SyncDiagnostics | null;
+    }
   >();
 
   async syncUserInventory(input: {
@@ -198,6 +221,10 @@ class SteamInventorySyncService {
     totalCount: number;
     cached: boolean;
     cachedAt: string;
+    syncStatus: SyncStatus;
+    syncWarning: string | null;
+    diagnostics: SyncDiagnostics | null;
+    upsertSummary: UpsertSummary | null;
   }> {
     const refresh = parseRefreshFlag(input.refresh);
     const cached = this.cache.get(input.steamId);
@@ -207,11 +234,16 @@ class SteamInventorySyncService {
         totalCount: cached.items.length,
         cached: true,
         cachedAt: cached.cachedAt,
+        syncStatus: cached.syncStatus,
+        syncWarning: cached.syncWarning,
+        diagnostics: cached.diagnostics,
+        upsertSummary: null,
       };
     }
 
     const { items, diagnostics } = await this.fetchSteamInventory(input.steamId);
     const trustDecision = decideSyncTrust(diagnostics);
+    const syncWarning = buildSyncWarning(trustDecision.reason);
     const upsertSummary = await this.upsertItems(input.userId, items, {
       allowWithdraw: trustDecision.trusted,
     });
@@ -247,6 +279,9 @@ class SteamInventorySyncService {
       items,
       cachedAt,
       expiresAt: Date.now() + CACHE_TTL_MS,
+      syncStatus: trustDecision.trusted ? "trusted" : "suspicious",
+      syncWarning,
+      diagnostics,
     });
 
     return {
@@ -254,6 +289,10 @@ class SteamInventorySyncService {
       totalCount: items.length,
       cached: false,
       cachedAt,
+      syncStatus: trustDecision.trusted ? "trusted" : "suspicious",
+      syncWarning,
+      diagnostics,
+      upsertSummary,
     };
   }
 

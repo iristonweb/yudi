@@ -11,6 +11,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { clearToken, hasStoredAuthToken } from "@/lib/auth";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -31,17 +39,22 @@ export default function Layout({ children }: LayoutProps) {
   const logout = useLogout();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const navLinks = [
+  const primaryNavLinks = [
     { href: "/", label: "Marketplace" },
     { href: "/trades", label: "Trades" },
-    { href: "/withdrawals", label: "Withdrawals" },
-    { href: "/wallet", label: "Wallet" },
     { href: "/seller", label: "Seller" },
+    { href: "/wallet", label: "Wallet" },
+  ];
+  const operationsNavLinks = [
+    { href: "/withdrawals", label: "Withdrawals" },
     { href: "/pricing", label: "Pricing" },
   ];
-  if (user && !hasAuthServiceIssue) {
-    navLinks.push({ href: "/admin", label: "Admin" });
-  }
+  const mobileNavLinks = [...primaryNavLinks, ...operationsNavLinks];
+
+  const isRouteActive = (href: string): boolean => {
+    if (href === "/") return location === "/";
+    return location === href || location.startsWith(`${href}/`);
+  };
 
   const handleLogout = () => {
     logout.mutate(undefined, {
@@ -79,13 +92,16 @@ export default function Layout({ children }: LayoutProps) {
                 </SheetTrigger>
                 <SheetContent side="left" className="w-[240px] pt-10">
                   <nav className="flex flex-col gap-1">
-                    {navLinks.map(({ href, label }) => (
+                    <p className="px-3 pb-1 text-[11px] uppercase tracking-wider font-mono text-muted-foreground">
+                      Navigation
+                    </p>
+                    {mobileNavLinks.map(({ href, label }) => (
                       <Link
                         key={href}
                         href={href}
                         onClick={() => setMobileNavOpen(false)}
                         className={`block px-3 py-2 rounded text-sm font-mono transition-colors ${
-                          location === href
+                          isRouteActive(href)
                             ? "bg-primary/10 text-primary"
                             : "text-muted-foreground hover:text-foreground"
                         }`}
@@ -105,12 +121,12 @@ export default function Layout({ children }: LayoutProps) {
               </Link>
             </div>
             <nav className="hidden md:flex items-center gap-1 bg-card/30 rounded-xl border border-border/70 p-1">
-              {navLinks.map(({ href, label }) => (
+              {primaryNavLinks.map(({ href, label }) => (
                 <Link
                   key={href}
                   href={href}
                   className={`px-3 py-1.5 rounded-md text-sm font-mono transition-all ${
-                    location === href
+                    isRouteActive(href)
                       ? "bg-primary/20 text-primary hud-outline"
                       : "text-muted-foreground hover:text-foreground hover:bg-background/70"
                   }`}
@@ -118,6 +134,33 @@ export default function Layout({ children }: LayoutProps) {
                   {label}
                 </Link>
               ))}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className={`px-3 py-1.5 rounded-md text-sm font-mono transition-all ${
+                      operationsNavLinks.some((link) => isRouteActive(link.href))
+                        ? "bg-primary/20 text-primary hud-outline"
+                        : "text-muted-foreground hover:text-foreground hover:bg-background/70"
+                    }`}
+                  >
+                    More
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-44">
+                  <DropdownMenuLabel className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
+                    Operations
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {operationsNavLinks.map(({ href, label }) => (
+                    <DropdownMenuItem key={href} asChild>
+                      <Link href={href} className="cursor-pointer">
+                        {label}
+                      </Link>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </nav>
           </div>
 
@@ -140,9 +183,11 @@ export default function Layout({ children }: LayoutProps) {
                       />
                     )}
                     <span className="hidden sm:block">{user.displayName}</span>
-                    <span className="text-xs bg-primary/20 text-primary px-1.5 py-0.5 rounded font-mono">
-                      {user.trustScore}
-                    </span>
+                    {!hasAuthServiceIssue && (
+                      <span className="text-xs bg-primary/20 text-primary px-1.5 py-0.5 rounded font-mono">
+                        {user.trustScore}
+                      </span>
+                    )}
                   </div>
                 </Link>
                 <button

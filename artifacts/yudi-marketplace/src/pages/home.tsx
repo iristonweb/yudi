@@ -3,7 +3,9 @@ import { Link } from "wouter";
 import { motion } from "framer-motion";
 import Layout from "@/components/layout";
 import {
+  ApiError,
   getSteamInventory,
+  getGetSteamInventoryQueryKey,
   getGetMeQueryKey,
   getListMarketplaceItemsQueryKey,
   ListMarketplaceItemsSort,
@@ -15,6 +17,7 @@ import {
 import BuyTradeDialog from "@/components/buy-trade-dialog";
 import MarketplaceItemCard from "@/components/marketplace-item-card";
 import { hasStoredAuthToken } from "@/lib/auth";
+import { toast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 
 const CS2_HERO =
@@ -52,6 +55,7 @@ export default function Home() {
     ListMarketplaceItemsSort.price_asc,
   );
   const [buyItem, setBuyItem] = useState<MarketplaceItem | null>(null);
+  const [syncInProgress, setSyncInProgress] = useState(false);
 
   const listParams = useMemo(
     () => ({
@@ -67,20 +71,51 @@ export default function Home() {
   const { data, isLoading, isError, error } = useListMarketplaceItems(listParams);
   useGetSteamInventory(me?.steamId ?? "");
 
+  const getSyncErrorMessage = (err: unknown): string => {
+    if (err instanceof ApiError && err.data && typeof err.data === "object") {
+      const maybeError = (err.data as { error?: unknown }).error;
+      if (typeof maybeError === "string" && maybeError.trim()) {
+        return maybeError;
+      }
+    }
+    return err instanceof Error ? err.message : "Sync failed";
+  };
+
   const refreshInventory = async () => {
-    if (!me?.steamId) return;
-    await queryClient.fetchQuery({
-      queryKey: ["/api/v1/inventory-refresh", me.steamId],
-      queryFn: () => getSteamInventory(me.steamId, { refresh: true }),
-      staleTime: 0,
-    });
-    await queryClient.invalidateQueries({
-      queryKey: getListMarketplaceItemsQueryKey(),
-    });
+    if (!me?.steamId || syncInProgress) return;
+    setSyncInProgress(true);
+    try {
+      const synced = await queryClient.fetchQuery({
+        queryKey: getGetSteamInventoryQueryKey(me.steamId, { refresh: true }),
+        queryFn: () => getSteamInventory(me.steamId, { refresh: true }),
+        staleTime: 0,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: getGetSteamInventoryQueryKey(me.steamId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: getListMarketplaceItemsQueryKey(),
+        }),
+      ]);
+      toast({
+        title: "Steam inventory synced",
+        description: `Loaded ${synced.totalCount} items. Marketplace listings updated.`,
+      });
+    } catch (err) {
+      toast({
+        title: "Inventory sync failed",
+        description: getSyncErrorMessage(err),
+        variant: "destructive",
+      });
+    } finally {
+      setSyncInProgress(false);
+    }
   };
 
   const items = data?.items ?? [];
-  const activityPulse = data?.total ?? 0;
+  const totalListingsLabel = isLoading ? "..." : data ? String(data.total) : "—";
+  const visibleListingsLabel = isLoading ? "..." : String(items.length);
 
   return (
     <Layout>
@@ -119,8 +154,8 @@ export default function Home() {
               <span className="gradient-text">Price smarter.</span>
             </h1>
             <p className="text-muted-foreground font-mono text-sm md:text-base max-w-2xl">
-              One battlefield for BOT and P2P execution. Real inventory sync,
-              deterministic fees, and aggressive market visibility.
+              Public CS2 marketplace listings with BOT and P2P execution paths.
+              Sync updates your inventory data, while this page shows public catalog items.
             </p>
             <div className="flex flex-wrap gap-3 mt-7">
               <Link href="/pricing">
@@ -134,9 +169,10 @@ export default function Home() {
                   onClick={() => {
                     void refreshInventory();
                   }}
+                  disabled={syncInProgress}
                   className="text-sm font-mono border border-primary/40 text-primary px-4 py-2 rounded-md hover:bg-primary/15 transition-colors"
                 >
-                  Sync Steam Inventory
+                  {syncInProgress ? "Syncing..." : "Sync Steam Inventory"}
                 </button>
               ) : (
                 <Link href="/auth">
@@ -152,9 +188,9 @@ export default function Home() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[
             {
-              label: "Live Listings",
-              value: String(activityPulse || "0"),
-              note: "Updated from API stream",
+              label: "Catalog Listings",
+              value: totalListingsLabel,
+              note: "Public items currently available on marketplace",
             },
             {
               label: "Execution Lanes",
@@ -187,7 +223,7 @@ export default function Home() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
             { label: "24h Volume (demo)", value: "—" },
-            { label: "Active Listings", value: String(data?.total ?? "—") },
+            { label: "Visible on page", value: visibleListingsLabel },
             { label: "Bot fee (max)", value: "~8%" },
             { label: "P2P fee (max)", value: "~3%" },
           ].map(({ label, value }) => (
@@ -263,7 +299,7 @@ export default function Home() {
 
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-bold tracking-tight text-xl">Listings</h2>
+            <h2 className="font-bold tracking-tight text-xl">Marketplace Listings</h2>
             <span className="text-xs font-mono text-muted-foreground">
               {data ? `${items.length} из ${data.total}` : "…"}
             </span>
@@ -294,8 +330,8 @@ export default function Home() {
           {!isLoading && !isError && items.length === 0 && (
             <div className="bg-card border border-border rounded-lg p-12 text-center">
               <p className="text-muted-foreground font-mono text-sm">
-                Нет доступных листингов. Запустите сидер предметов (scripts) или
-                добавьте записи в таблицу items.
+                В публичном каталоге пока нет подходящих листингов. Проверьте фильтры
+                или обновите данные инвентаря/листингов продавцов.
               </p>
             </div>
           )}

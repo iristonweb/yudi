@@ -2,6 +2,15 @@ import { useEffect, useState } from "react";
 import Layout from "@/components/layout";
 import { apiFetch } from "@/lib/http";
 
+/**
+ * Simulated deposit rails are hidden in production builds unless explicitly
+ * enabled via VITE_ENABLE_MOCK_DEPOSITS=true (must mirror the API-side
+ * ENABLE_MOCK_DEPOSITS flag). The backend rejects these endpoints in
+ * production anyway — this keeps the UI honest instead of showing dead buttons.
+ */
+const depositsEnabled =
+  import.meta.env.DEV || import.meta.env.VITE_ENABLE_MOCK_DEPOSITS === "true";
+
 type BalanceResponse = {
   accountId: number;
   currency: string;
@@ -125,13 +134,13 @@ export default function WalletPage() {
 
         <div className="grid md:grid-cols-2 gap-4">
           <div className="market-panel p-4">
-            <p className="text-xs text-muted-foreground font-mono uppercase">Available</p>
+            <p className="text-xs font-mono text-muted-foreground uppercase">Available</p>
             <p className="text-3xl font-bold mt-1">
               {loading ? "..." : `$${balance?.availableBalance.toFixed(2) ?? "0.00"}`}
             </p>
           </div>
           <div className="market-panel p-4">
-            <p className="text-xs text-muted-foreground font-mono uppercase">On Hold</p>
+            <p className="text-xs font-mono text-muted-foreground uppercase">On Hold</p>
             <p className="text-3xl font-bold mt-1">
               {loading ? "..." : `$${balance?.holdBalance.toFixed(2) ?? "0.00"}`}
             </p>
@@ -141,29 +150,38 @@ export default function WalletPage() {
         <div className="grid md:grid-cols-2 gap-4">
           <div className="market-panel p-4 space-y-3">
             <h2 className="font-semibold">Deposit (card/paypal/crypto)</h2>
-            <input
-              value={depositAmount}
-              onChange={(e) => setDepositAmount(e.target.value)}
-              className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
-            />
-            <select
-              value={depositMethod}
-              onChange={(e) => setDepositMethod(e.target.value)}
-              className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
-            >
-              <option value="card">card</option>
-              <option value="paypal">paypal</option>
-              <option value="crypto">crypto</option>
-            </select>
-            <button
-              className="w-full bg-primary text-primary-foreground rounded py-2"
-              onClick={createRealisticDeposit}
-            >
-              Create Deposit
-            </button>
-            <button className="w-full border border-border rounded py-2" onClick={runMockDeposit}>
-              Add Mock Funds
-            </button>
+            {depositsEnabled ? (
+              <>
+                <input
+                  value={depositAmount}
+                  onChange={(e) => setDepositAmount(e.target.value)}
+                  className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
+                />
+                <select
+                  value={depositMethod}
+                  onChange={(e) => setDepositMethod(e.target.value)}
+                  className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
+                >
+                  <option value="card">card</option>
+                  <option value="paypal">paypal</option>
+                  <option value="crypto">crypto</option>
+                </select>
+                <button
+                  className="w-full bg-primary text-primary-foreground rounded py-2"
+                  onClick={createRealisticDeposit}
+                >
+                  Create Deposit
+                </button>
+                <button className="w-full border border-border rounded py-2" onClick={runMockDeposit}>
+                  Add Mock Funds
+                </button>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Deposits are paused while the payment provider integration is in
+                progress. Balance will be available once card/crypto deposits go live.
+              </p>
+            )}
           </div>
           <div className="market-panel p-4 space-y-3">
             <h2 className="font-semibold">Request Payout</h2>

@@ -69,6 +69,12 @@ const depositIntent = await request("/api/v1/wallet/deposit/intent", {
     method: "card",
   }),
 });
+if (depositIntent.response.status === 403) {
+  throw new Error(
+    "Deposit intent rejected (403): simulated deposit rails are disabled on this environment. " +
+      "Set ENABLE_MOCK_DEPOSITS=true (staging only) to run the MVP smoke flow against it.",
+  );
+}
 assertOk("Create deposit intent", depositIntent.response, depositIntent.body);
 if (!depositIntent.body?.intentId) {
   throw new Error("Deposit intent did not return intentId");
@@ -103,6 +109,26 @@ assertOk("Create trade", createTrade.response, createTrade.body);
 const tradeId = createTrade.body?.id;
 if (!tradeId) {
   throw new Error("Trade creation did not return id");
+}
+
+// The confirm endpoint now only accepts trades that reached "offer_sent".
+// Execution workers must advance the trade (ENABLE_BACKGROUND_WORKERS=true,
+// or an admin triggers POST /admin/executor/run) — this poll makes the
+// pipeline explicit instead of relying on the old "confirm from pending" hole.
+const deadline = Date.now() + 20_000;
+let tradeStatus = null;
+while (Date.now() < deadline) {
+  const trade = await request(`/api/v1/trading/trades/${tradeId}`);
+  assertOk(`Poll trade ${tradeId}`, trade.response, trade.body);
+  tradeStatus = trade.body?.status;
+  if (tradeStatus === "offer_sent" || tradeStatus === "completed") break;
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+}
+if (tradeStatus !== "offer_sent" && tradeStatus !== "completed") {
+  throw new Error(
+    `Trade ${tradeId} did not reach "offer_sent" within 20s (current: "${tradeStatus}"). ` +
+      "Start execution workers (ENABLE_BACKGROUND_WORKERS=true) or trigger POST /api/v1/admin/executor/run before confirming.",
+  );
 }
 
 const confirmTrade = await request(`/api/v1/trading/trades/${tradeId}/confirm`, {

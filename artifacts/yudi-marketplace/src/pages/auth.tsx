@@ -35,6 +35,8 @@ export default function Auth() {
         AUTH_FAILED: "Steam authentication failed. Please try again.",
         STEAM_VERIFY_FAILED:
           "Could not verify sign-in with Steam (network or timeout). Please try again.",
+        STEAM_SIGNATURE_INVALID:
+          "Steam rejected the login signature. Please retry — if it keeps failing, the API public URL or deployment protection is misconfigured (see docs/steam-auth-troubleshooting.md).",
       };
       setError(
         messages[authError] ?? "Steam authentication failed. Please try again.",

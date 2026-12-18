@@ -20,6 +20,83 @@ const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
 const STEAM_PROFILE_XML_URL = "https://steamcommunity.com/profiles";
 
 const STEAM_IS_VALID_REGEX = /is_valid\s*:\s*true/i;
+const STEAM_OPENID_NS = "http://specs.openid.net/auth/2.0";
+
+/**
+ * Steam has historically issued claimed_id in two shapes:
+ *   https://steamcommunity.com/openid/id/<steamid64>
+ *   https://steamcommunity.com/profiles/<steamid64>
+ * Accepting only the first silently fails login when Steam sends the second.
+ */
+const STEAM_CLAIMED_ID_PATTERN =
+  /^https:\/\/steamcommunity\.com\/(?:openid\/id|profiles)\/(\d{17})$/;
+
+/**
+ * Decode one raw query component WITHOUT treating '+' as a space.
+ * Express parses req.query with `qs`, which decodes a literal '+' as a space;
+ * `openid.sig` is Base64 where '+' is a real plus. Corrupting it makes Steam
+ * answer `is_valid:false` — the "Steam signature not readable" login failure.
+ */
+function decodeQueryComponentPreservingPlus(raw: string): string {
+  try {
+    return decodeURIComponent(raw.replace(/\+/g, "%2B"));
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * Parse the raw query string ourselves so the exact bytes Steam signed are
+ * replayed byte-for-byte in check_authentication. First occurrence wins,
+ * matching how OpenID providers read the first value of a key.
+ */
+function parseRawQueryPairs(rawQuery: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const pair of rawQuery.split("&")) {
+    if (!pair) continue;
+    const eq = pair.indexOf("=");
+    const rawKey = eq === -1 ? pair : pair.slice(0, eq);
+    const rawValue = eq === -1 ? "" : pair.slice(eq + 1);
+    const key = decodeQueryComponentPreservingPlus(rawKey);
+    if (out.has(key)) continue;
+    out.set(key, decodeQueryComponentPreservingPlus(rawValue));
+  }
+  return out;
+}
+
+function getRawQuery(req: Request): string {
+  const url = req.originalUrl || req.url || "";
+  const idx = url.indexOf("?");
+  return idx === -1 ? "" : url.slice(idx + 1);
+}
+
+/** Fingerprint of the received assertion — logged when Steam rejects it. */
+interface AssertionDiagnostics {
+  receivedKeys: string[];
+  signedList: string | undefined;
+  sig: { length: number; containsWhitespace: boolean; tail: string } | undefined;
+  ns: string | undefined;
+  opEndpoint: string | undefined;
+  returnTo: string | undefined;
+}
+
+function assertionDiagnostics(params: Record<string, string>): AssertionDiagnostics {
+  const sig = params["openid.sig"];
+  return {
+    receivedKeys: Object.keys(params).filter((k) => k.startsWith("openid.")),
+    signedList: params["openid.signed"],
+    sig: sig
+      ? {
+          length: sig.length,
+          containsWhitespace: /\s/.test(sig),
+          tail: sig.slice(-4),
+        }
+      : undefined,
+    ns: params["openid.ns"],
+    opEndpoint: params["openid.op_endpoint"],
+    returnTo: params["openid.return_to"],
+  };
+}
 
 /** Fetch API response shape (Express also has `Response` — avoid name clash in typings). */
 interface FetchHttpResponse {
@@ -44,23 +121,60 @@ export class SteamAuthService {
   }
 
   extractSteamId(claimedId: string): string | null {
-    const match = /https:\/\/steamcommunity\.com\/openid\/id\/(\d+)/.exec(
-      claimedId,
-    );
+    const match = STEAM_CLAIMED_ID_PATTERN.exec(claimedId);
     return match?.[1] ?? null;
   }
 
   /**
    * OpenID 2.0: POST all openid.* params back to Steam with mode check_authentication.
    * Required so the callback cannot be forged.
+   *
+   * Parameters are re-parsed from the RAW query string (not Express's qs-parsed
+   * req.query) so a literal '+' inside the Base64 openid.sig survives transport;
+   * qs would decode it to a space and Steam would reject the signature. Falls back
+   * to req.query only when the raw URL is unavailable on the runtime adapter.
    */
   async verifyOpenIdAssertion(req: Request): Promise<OpenIdVerifyResult> {
+    const rawParams = parseRawQueryPairs(getRawQuery(req));
+    let params: Record<string, string>;
+    if (![...rawParams.keys()].some((key) => key.startsWith("openid."))) {
+      params = {};
+      for (const [key, value] of Object.entries(req.query)) {
+        if (!key.startsWith("openid.")) continue;
+        const v = Array.isArray(value) ? value[0] : value;
+        if (v === undefined || v === null) continue;
+        params[key] = String(v);
+      }
+    } else {
+      params = Object.fromEntries(rawParams);
+    }
+
+    // Sanity checks before the round trip — catch mangled redirects deterministically.
+    if (!params["openid.sig"] || !params["openid.signed"]) {
+      logger.warn(
+        assertionDiagnostics(params),
+        "Steam assertion missing openid.sig/openid.signed — signature cannot be read",
+      );
+      return { ok: false, reason: "invalid" };
+    }
+    if (params["openid.ns"] !== STEAM_OPENID_NS) {
+      logger.warn(
+        assertionDiagnostics(params),
+        "Steam assertion openid.ns mismatch — not an OpenID 2.0 Steam response",
+      );
+      return { ok: false, reason: "invalid" };
+    }
+    if (params["openid.op_endpoint"] !== STEAM_OPENID_ENDPOINT) {
+      logger.warn(
+        assertionDiagnostics(params),
+        "Steam assertion openid.op_endpoint mismatch — not issued by steamcommunity.com",
+      );
+      return { ok: false, reason: "invalid" };
+    }
+
     const body = new URLSearchParams();
-    for (const [key, value] of Object.entries(req.query)) {
-      if (!key.startsWith("openid.")) continue;
-      const v = Array.isArray(value) ? value[0] : value;
-      if (v === undefined) continue;
-      body.append(key, String(v));
+    for (const [key, value] of Object.entries(params)) {
+      body.set(key, value);
     }
     body.set("openid.mode", "check_authentication");
 
@@ -90,9 +204,10 @@ export class SteamAuthService {
       logger.warn(
         {
           httpStatus: steamHttpResponse.status,
-          bodyPreview: text.slice(0, 500),
+          steamBodyPreview: text.slice(0, 500),
+          ...assertionDiagnostics(params),
         },
-        "Steam OpenID check_authentication response not valid",
+        "Steam OpenID check_authentication rejected the assertion",
       );
       return { ok: false, reason: "invalid" };
     }

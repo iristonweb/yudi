@@ -94,11 +94,13 @@ vi.mock("@workspace/db", () => ({
 }));
 
 import router from "./auth.js";
+import { steamAuthService } from "../../modules/auth/steam-auth.service.js";
+import { getPublicRequestOrigin } from "../../core/request-origin.js";
 
 async function request(
   path: string,
   init?: RequestInit,
-): Promise<{ status: number; body: unknown }> {
+): Promise<{ status: number; body: unknown; location: string | null }> {
   const app = express();
   app.use(express.json());
   app.use("/api/v1/auth", router);
@@ -133,8 +135,21 @@ async function request(
 
   try {
     const port = (server.address() as AddressInfo).port;
-    const response = await fetch(`http://127.0.0.1:${port}${path}`, init);
-    return { status: response.status, body: await response.json() };
+    const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+      ...init,
+      redirect: "manual",
+    });
+    let body: unknown = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+    return {
+      status: response.status,
+      body,
+      location: response.headers.get("location"),
+    };
   } finally {
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
@@ -143,7 +158,13 @@ async function request(
 }
 
 describe("auth routes", () => {
+  const savedEnv: Record<string, string | undefined> = {};
+
   beforeEach(() => {
+    for (const key of ["FRONTEND_URL", "API_PUBLIC_URL", "DATABASE_URL"]) {
+      savedEnv[key] = process.env[key];
+    }
+    process.env.FRONTEND_URL = "https://app.example.com";
     mocks.requestCodeMock.mockReset();
     mocks.verifyCodeMock.mockReset();
     mocks.isTwoFactorEnabledMock.mockReset();
@@ -164,6 +185,13 @@ describe("auth routes", () => {
   });
 
   afterEach(() => {
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
     vi.clearAllMocks();
   });
 
@@ -235,5 +263,65 @@ describe("auth routes", () => {
     expect(res.status).toBe(200);
     expect(mocks.createTwoFactorChallengeMock).toHaveBeenCalledWith(7);
     expect(mocks.notifyEmailMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("builds steam url with the pinned API_PUBLIC_URL when set", async () => {
+    process.env.API_PUBLIC_URL = "https://api.example.com";
+    vi.mocked(steamAuthService.getAuthUrl).mockImplementation(
+      (returnUrl: string) => returnUrl,
+    );
+
+    const res = await request("/api/v1/auth/steam/url");
+
+    expect(res.status).toBe(200);
+    expect((res.body as { url: string }).url).toBe(
+      "https://api.example.com/api/v1/auth/steam/callback",
+    );
+  });
+
+  it("falls back to the request origin for the steam url when API_PUBLIC_URL is unset", async () => {
+    delete process.env.API_PUBLIC_URL;
+    vi.mocked(getPublicRequestOrigin).mockReturnValue({
+      protocol: "http",
+      host: "api.local.test",
+    });
+    vi.mocked(steamAuthService.getAuthUrl).mockImplementation(
+      (returnUrl: string) => returnUrl,
+    );
+
+    const res = await request("/api/v1/auth/steam/url");
+
+    expect(res.status).toBe(200);
+    expect((res.body as { url: string }).url).toBe(
+      "http://api.local.test/api/v1/auth/steam/callback",
+    );
+  });
+
+  it("redirects with STEAM_SIGNATURE_INVALID when Steam rejects the signature", async () => {
+    vi.mocked(steamAuthService.verifyOpenIdAssertion).mockResolvedValue({
+      ok: false,
+      reason: "invalid",
+    });
+
+    const res = await request("/api/v1/auth/steam/callback?openid.mode=id_res");
+
+    expect(res.status).toBe(302);
+    expect(res.location).toBe(
+      "https://app.example.com/auth?error=STEAM_SIGNATURE_INVALID",
+    );
+  });
+
+  it("redirects with STEAM_VERIFY_FAILED on transport failure", async () => {
+    vi.mocked(steamAuthService.verifyOpenIdAssertion).mockResolvedValue({
+      ok: false,
+      reason: "transport",
+    });
+
+    const res = await request("/api/v1/auth/steam/callback?openid.mode=id_res");
+
+    expect(res.status).toBe(302);
+    expect(res.location).toBe(
+      "https://app.example.com/auth?error=STEAM_VERIFY_FAILED",
+    );
   });
 });

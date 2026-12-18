@@ -41,6 +41,23 @@ function getFrontendBaseUrl(): string {
   return base.replace(/\/$/, "");
 }
 
+/**
+ * Stable public API base URL for OpenID return_to/realm.
+ *
+ * Steam requires openid.return_to to match EXACTLY the value signed at login start.
+ * Deriving it from request headers is unstable on Vercel because the deployment
+ * hostname changes on every deploy, which breaks signature verification.
+ * Prefer the pinned API_PUBLIC_URL environment variable; fall back to request origin.
+ */
+function getApiBaseUrl(req: Request): string {
+  const raw = process.env.API_PUBLIC_URL?.trim();
+  if (raw) {
+    return raw.replace(/\/+$/, "");
+  }
+  const { protocol, host } = getPublicRequestOrigin(req);
+  return `${protocol}://${host}`;
+}
+
 const PG_SQLSTATE = /^[0-9A-Z]{5}$/;
 
 /** Walk `cause` chain (Drizzle/pg often nest the driver error). */
@@ -199,14 +216,19 @@ function safeSteamAuthRedirectSuccess(
 }
 
 router.get("/steam/url", strictRateLimit, (req, res, next) => {
-  const { protocol, host } = getPublicRequestOrigin(req);
-  const returnUrl = `${protocol}://${host}/api/v1/auth/steam/callback`;
+  const returnUrl = `${getApiBaseUrl(req)}/api/v1/auth/steam/callback`;
   try {
     getFrontendBaseUrl();
     const url = steamAuthService.getAuthUrl(returnUrl);
+    logger.info(
+      {
+        apiBaseUrlFromEnv: Boolean(process.env.API_PUBLIC_URL?.trim()),
+      },
+      "Steam auth URL built",
+    );
     res.json({ url });
   } catch (err) {
-    logger.warn({ err, protocol, host }, "Steam auth URL build failed");
+    logger.warn({ err, returnUrl }, "Steam auth URL build failed");
     next(
       new AppError(
         "INVALID_RETURN_URL",
@@ -232,9 +254,12 @@ router.get("/steam/callback", strictRateLimit, (req, res, next) => {
         safeSteamAuthRedirectError(
           res,
           next,
+          // Steam answered is_valid:false — the assertion signature was rejected.
+          // Surface a dedicated code so frontend can show a precise message
+          // instead of a generic AUTH_FAILED (signature "not readable").
           verifyResult.reason === "transport"
             ? "STEAM_VERIFY_FAILED"
-            : "AUTH_FAILED",
+            : "STEAM_SIGNATURE_INVALID",
         );
         return;
       }

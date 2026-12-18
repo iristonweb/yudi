@@ -6,8 +6,9 @@ import {
   tradesTable,
   withdrawRequestsTable,
 } from "@workspace/db/schema";
-import { and, eq, lte, or } from "drizzle-orm";
+import { and, eq, inArray, lte, or } from "drizzle-orm";
 import { logger } from "../../lib/logger.js";
+import { AppError } from "../../core/errors.js";
 import { walletService } from "../wallet/wallet.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 
@@ -186,11 +187,33 @@ export class TradeExecutorService {
     });
   }
 
+  /**
+   * Complete a trade, crediting the seller.
+   *
+   * Guards (money-critical):
+   * - Only trades in `offer_sent`/`accepted` may be completed — this closes the
+   *   "instant self-confirm from pending" money-printer hole.
+   * - Already-completed trades return the row unchanged (idempotent replay),
+   *   so double calls never credit the seller twice (ledger UNIQUE referenceId
+   *   is the second line of defense).
+   */
   async markTradeCompleted(tradeId: number) {
     const trade = await db.query.tradesTable.findFirst({
       where: eq(tradesTable.id, tradeId),
     });
     if (!trade) return null;
+
+    if (trade.status === "completed") {
+      return trade;
+    }
+
+    if (trade.status !== "offer_sent" && trade.status !== "accepted") {
+      throw new AppError(
+        "TRADE_NOT_CONFIRMABLE",
+        `Trade cannot be confirmed while it is in status "${trade.status}"`,
+        409,
+      );
+    }
 
     await db.transaction(async (tx) => {
       await tx
@@ -200,7 +223,12 @@ export class TradeExecutorService {
           completedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(eq(tradesTable.id, trade.id));
+        .where(
+          and(
+            eq(tradesTable.id, trade.id),
+            inArray(tradesTable.status, ["offer_sent", "accepted"]),
+          ),
+        );
 
       await tx
         .update(itemsTable)
@@ -235,7 +263,11 @@ export class TradeExecutorService {
         message: `Trade #${trade.id} completed. Funds were credited to your balance.`,
       });
     }
-    return true;
+
+    const completed = await db.query.tradesTable.findFirst({
+      where: eq(tradesTable.id, trade.id),
+    });
+    return completed ?? trade;
   }
 }
 

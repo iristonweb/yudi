@@ -1,6 +1,6 @@
 import { db } from "@workspace/db";
 import { tradesTable, itemsTable, tradeEventsTable } from "@workspace/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { pricingService } from "../pricing/transparent-calculator.service.js";
 import { ConflictError, NotFoundError, AppError } from "../../core/errors.js";
 import { logger } from "../../lib/logger.js";
@@ -118,36 +118,40 @@ export class TradeRouterService {
     });
 
     const totalPrice = parseFloat(trade!.totalPrice);
-    const risk = await riskEngineService.evaluateTrade({
-      userId: input.buyerId,
-      tradeId: trade!.id,
-      amount: totalPrice,
-    });
-    if (!risk.allowed) {
-      await db
-        .update(tradesTable)
-        .set({
-          status: "failed",
-          updatedAt: new Date(),
-        })
-        .where(eq(tradesTable.id, trade!.id));
-      throw new AppError(
-        "RISK_REVIEW_REQUIRED",
-        `Trade blocked by risk policy: ${risk.reasonCode}`,
-        409,
-      );
+    let buyerDebited = false;
+    try {
+      const risk = await riskEngineService.evaluateTrade({
+        userId: input.buyerId,
+        tradeId: trade!.id,
+        amount: totalPrice,
+      });
+      if (!risk.allowed) {
+        throw new AppError(
+          "RISK_REVIEW_REQUIRED",
+          `Trade blocked by risk policy: ${risk.reasonCode}`,
+          409,
+        );
+      }
+
+      await walletService.debitAvailable({
+        userId: input.buyerId,
+        amount: totalPrice,
+        kind: "trade_purchase",
+        tradeId: trade!.id,
+        referenceId: `trade-buy-${trade!.id}`,
+        metadata: "trade creation debit",
+      });
+      buyerDebited = true;
+
+      await tradeExecutorService.enqueueTradeExecution(trade!.id);
+    } catch (err) {
+      // Money-path integrity: any failure AFTER the trade/item reservation was
+      // committed must release the reserved item and refund the buyer,
+      // otherwise the item stays stuck in `reserved` forever.
+      await this.compensateFailedTrade(trade!.id, { refundBuyer: buyerDebited });
+      throw err;
     }
 
-    await walletService.debitAvailable({
-      userId: input.buyerId,
-      amount: totalPrice,
-      kind: "trade_purchase",
-      tradeId: trade!.id,
-      referenceId: `trade-buy-${trade!.id}`,
-      metadata: "trade creation debit",
-    });
-
-    await tradeExecutorService.enqueueTradeExecution(trade!.id);
     await notificationService.notify({
       userId: input.buyerId,
       title: "Trade created",
@@ -165,6 +169,77 @@ export class TradeRouterService {
     );
 
     return trade;
+  }
+
+  /**
+   * Compensation for a committed trade whose post-commit steps (risk check,
+   * buyer debit, execution enqueue) failed: mark the trade failed, release the
+   * reserved item, refund the buyer when debited. Never throws — failures are
+   * logged for manual reconciliation.
+   */
+  private async compensateFailedTrade(
+    tradeId: number,
+    input: { refundBuyer: boolean },
+  ): Promise<void> {
+    try {
+      const trade = await db.query.tradesTable.findFirst({
+        where: eq(tradesTable.id, tradeId),
+      });
+      if (!trade || trade.status === "completed") return;
+
+      await db.transaction(async (tx) => {
+        await tx
+          .update(tradesTable)
+          .set({ status: "failed", updatedAt: new Date() })
+          .where(
+            and(eq(tradesTable.id, tradeId), ne(tradesTable.status, "completed")),
+          );
+
+        await tx
+          .update(itemsTable)
+          .set({ status: "available", updatedAt: new Date() })
+          .where(
+            and(
+              eq(itemsTable.id, trade.itemId),
+              eq(itemsTable.status, "reserved"),
+            ),
+          );
+
+        await tx.insert(tradeEventsTable).values({
+          tradeId,
+          eventType: "compensation",
+          eventStatus: "ok",
+          actor: "system",
+          payload: { refundBuyer: input.refundBuyer },
+        });
+      });
+
+      if (input.refundBuyer) {
+        await walletService.creditAvailable({
+          userId: trade.buyerId,
+          amount: parseFloat(trade.totalPrice),
+          kind: "hold_release",
+          referenceId: `trade-refund-${trade.id}`,
+          tradeId: trade.id,
+          metadata: "compensation refund after failed trade creation",
+        });
+        await notificationService.notify({
+          userId: trade.buyerId,
+          title: "Trade refunded",
+          message: `Trade #${trade.id} could not be processed; ${trade.totalPrice} USD was returned to your balance.`,
+        });
+      }
+
+      logger.warn(
+        { tradeId, refundBuyer: input.refundBuyer },
+        "Trade compensated after post-commit failure",
+      );
+    } catch (err) {
+      logger.error(
+        { err, tradeId, refundBuyer: input.refundBuyer },
+        "CRITICAL: trade compensation failed — manual reconciliation required",
+      );
+    }
   }
 }
 

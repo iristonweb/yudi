@@ -52,6 +52,9 @@ app.use((req, res, next) => {
   next();
 });
 
+// Log each denied origin once to keep prod logs signal-dense (we saw live 500s from thrown CORS errors).
+const deniedOriginsLogged = new Set<string>();
+
 app.use(
   cors({
     origin(origin, callback) {
@@ -80,7 +83,22 @@ app.use(
         }
       }
 
-      callback(new Error("CORS origin denied"));
+      // Do NOT throw here: throwing surfaces as an unhandled 500 in error logs.
+      // Deny by omitting CORS headers — the browser blocks the cross-origin read,
+      // while same-origin/server-side callers are unaffected.
+      if (!deniedOriginsLogged.has(origin)) {
+        deniedOriginsLogged.add(origin);
+        logger.warn(
+          {
+            origin,
+            frontendOrigin: frontendOrigin ?? null,
+            previewOriginPattern: previewOriginPattern ?? null,
+            hint: "Set FRONTEND_URL (and CORS_PREVIEW_ORIGIN_REGEX for previews) to the marketplace origin",
+          },
+          "CORS origin denied",
+        );
+      }
+      callback(null, false);
     },
     credentials: true,
   }),

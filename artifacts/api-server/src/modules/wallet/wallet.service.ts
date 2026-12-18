@@ -106,14 +106,33 @@ export class WalletService {
     }
 
     await db.transaction(async (tx) => {
-      await tx
+      // Atomic guard against races (double-spend / negative balance):
+      // the balance check above is only a fast pre-check; this conditional
+      // UPDATE re-verifies funds at commit time with row-level locking.
+      const debitedRows = await tx
         .update(walletAccountsTable)
         .set({
           availableBalance: sql`${walletAccountsTable.availableBalance} - ${amountRaw}::numeric`,
           updatedAt: new Date(),
           updatedReason: input.kind,
         })
-        .where(eq(walletAccountsTable.id, account.id));
+        .where(
+          and(
+            eq(walletAccountsTable.id, account.id),
+            sql`${walletAccountsTable.availableBalance} >= ${amountRaw}::numeric`,
+          ),
+        )
+        .returning({ availableBalance: walletAccountsTable.availableBalance });
+
+      if (!debitedRows[0]) {
+        throw new AppError("INSUFFICIENT_FUNDS", "Not enough available balance", 409, {
+          available: currentAvailable,
+          required: input.amount,
+        });
+      }
+
+      // Ledger referenceId is UNIQUE — a replayed reference rolls the whole
+      // transaction back, giving idempotency on the money path.
       await tx.insert(walletLedgerEntriesTable).values({
         accountId: account.id,
         direction: "debit",

@@ -20,6 +20,17 @@ const depositIntents = new Map<
 >();
 const DEPOSIT_INTENT_TTL_MS = 30 * 60_000;
 
+/**
+ * Simulated deposit rails (intent/confirm/mock) are disabled in production
+ * unless explicitly re-enabled via ENABLE_MOCK_DEPOSITS=true. Real payment
+ * providers are not integrated yet (see docs/competitive-gap-roadmap.md,
+ * Iteration C) and an unguarded self-confirmed deposit would mint balance.
+ */
+function mockDepositsEnabled(): boolean {
+  if (process.env.NODE_ENV !== "production") return true;
+  return process.env.ENABLE_MOCK_DEPOSITS?.trim().toLowerCase() === "true";
+}
+
 function pruneExpiredDepositIntents(): void {
   const now = Date.now();
   for (const [intentId, intent] of depositIntents.entries()) {
@@ -111,6 +122,11 @@ router.post("/deposit/mock", requireAuth, strictRateLimit, async (req, res, next
 
 router.post("/deposit/intent", requireAuth, strictRateLimit, async (req, res, next) => {
   try {
+    if (!mockDepositsEnabled()) {
+      throw new ForbiddenError(
+        "Deposits are temporarily unavailable while the payment provider integration is in progress",
+      );
+    }
     pruneExpiredDepositIntents();
     const body = req.body as Record<string, unknown>;
     const amount = Number(body.amount ?? 0);
@@ -143,6 +159,11 @@ router.post("/deposit/intent", requireAuth, strictRateLimit, async (req, res, ne
 
 router.post("/deposit/confirm", requireAuth, strictRateLimit, async (req, res, next) => {
   try {
+    if (!mockDepositsEnabled()) {
+      throw new ForbiddenError(
+        "Deposits are temporarily unavailable while the payment provider integration is in progress",
+      );
+    }
     pruneExpiredDepositIntents();
     const body = req.body as Record<string, unknown>;
     const intentId = typeof body.intentId === "string" ? body.intentId.trim() : "";

@@ -80,6 +80,12 @@ export function validateCriticalEnv(): void {
 
   assertUrlLike("FRONTEND_URL", process.env.FRONTEND_URL);
 
+  // Optional but recommended in production: pins the stable public API origin
+  // used for Steam OpenID return_to (per-deployment hostnames break signature checks).
+  if (hasValue(process.env.API_PUBLIC_URL)) {
+    assertUrlLike("API_PUBLIC_URL", process.env.API_PUBLIC_URL);
+  }
+
   assertProductionDatabaseUrl(process.env.DATABASE_URL);
   assertAdminUserIds(process.env.ADMIN_USER_IDS);
 

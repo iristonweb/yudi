@@ -64,3 +64,77 @@ Exit criteria:
 - Iteration A is the critical path; without real Steam execution guarantees, trust and conversion remain capped.
 - Iteration B unlocks meaningful product differentiation for speed vs fee tradeoffs.
 - Iteration C enables growth and retention once execution fundamentals are stable.
+
+## Progress Log
+
+### 2026-12-18 — Money-integrity hardening landed (pre-Iteration-A foundation)
+
+Implemented (deployed from `main`):
+
+- **Fee split at settlement:** sellers now receive the BASE price only; the
+  liquidity fee and spread are captured on a platform revenue account
+  (lazily bootstrapped `SYSTEM` user; ledger kind `fee`, reference
+  `platform-fee-<tradeId>`). Previously the seller received `totalPrice`
+  and the platform earned nothing on any trade.
+- **Expiry enforcement:** `expiresAt` is now actually enforced — a sweeper
+  flips stale trades to `expired`, releases the reserved item and refunds the
+  buyer (idempotent reference `trade-expiry-refund-<tradeId>`), with a 24h
+  self-heal pass for refunds that failed on the first attempt. Triggered by
+  background workers, per-user lazy sweeps on trade reads, an admin endpoint
+  (`POST /api/v1/admin/sweeper/run`) and a cron endpoint
+  (`GET /api/cron/sweep`, Vercel Cron with `CRON_SECRET`).
+- **Withdrawal SLA sweeper:** overdue `queued` withdrawals become
+  `sla_breached` with the item returned to the owner's inventory, instead of
+  locking the item forever.
+- **Concurrency guards:** trade completion and expiry are compare-and-set
+  (`.returning()` winner check), so concurrent confirm/expire/sweep calls can
+  never double-settle.
+- **DB hardening (requires `pnpm db:push` or `lib/db/sql/iteration-1-hardening.sql`):**
+  `CHECK (available_balance >= 0)` / `CHECK (hold_balance >= 0)` on
+  `wallet_accounts`, partial indexes backing the sweeper queries
+  (`idx_trades_expiry_sweep`, `idx_withdraw_requests_sla_sweep`).
+
+Deferred to the next iteration:
+
+- Request-body validation via generated `@workspace/api-zod` schemas
+  (current manual validation in money routes is strict and fully tested; the
+  swap is a mechanical follow-up, deliberately not mixed into this change set).
+- Deposit-intents moving from the in-memory map to a DB table — blocked on the
+  same schema push and only relevant once real payment rails land
+  (Iteration C); mock deposits stay gated off in production.
+
+### 2026-12-18 — Iteration A (part 1): verified Steam offer reconciliation
+
+Implemented:
+
+- **Steam offer client** (`modules/steam/steam-offer-client.ts`): read-only
+  IEconService/GetTradeOffer integration with the full `trade_offer_state`
+  enum, timeout + error mapping, simulated-id detection (`SIM-`/`WDR-`) and a
+  factory that returns `null` without `STEAM_API_KEY` (simulated mode stays
+  the default until the platform Steam account + API key exist).
+- **Reconciliation service** (`modules/steam/offer-reconciliation.service.ts`):
+  settles trades only on upstream truth — accepted → settle (via the CAS-guarded
+  `markTradeCompleted` with the fee split), in_escrow → `expiresAt` extended
+  by 16 days so the expiry sweeper cannot refund an in-flight escrow,
+  canceled/declined/expired/countered/invalid → trade `failed` + item released +
+  buyer refunded (`trade-steam-fail-refund-<tradeId>`, unique reference).
+  Withdrawals map the same way (accepted → `completed`, canceled → `failed` +
+  item returned). Every decision is recorded as a `steam_offer_*` trade event.
+- **Attach + reconcile admin endpoints:** `POST /admin/trades/{id}/attach-offer`
+  and `POST /admin/withdrawals/{id}/attach-offer` bind a REAL Steam offer id
+  (validated numeric) to a live trade/withdrawal; `POST .../reconcile` runs a
+  single verification immediately. The sweeper, cron sweep and background
+  workers auto-reconcile due offers (throttled to once per offer per minute to
+  respect Steam Web API rate limits).
+- **Self-confirm blocked for verified trades:** users get 409
+  `TRADE_VERIFICATION_REQUIRED` when a trade carries a real offer — settlement
+  now requires upstream truth or an explicit admin override (runbook
+  procedure 10 documents the full flow and state matrix).
+
+Still open in Iteration A (part 2+):
+
+- Automatic offer CREATION from the platform bot account (needs a Steam login
+  session / bot infrastructure; today an operator sends the offer in the
+  Steam client and attaches its id — the verification loop is already real).
+- Webhook/push-based state updates instead of polling once offer volume
+  justifies it.

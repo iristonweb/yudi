@@ -161,6 +161,85 @@ This runbook is for operating admin and ops tasks without a dedicated admin pane
   - `upserted` and `pages` are greater than zero,
   - catalog endpoint `GET /api/v1/items/catalog?limit=20` returns populated data.
 
+## 9) Sweeper Run (expired trades / overdue withdrawals)
+
+- What it does (all steps idempotent, safe to re-run):
+  - flips stale trades (`pending`/`offer_sent` past `expiresAt`) to `expired`,
+  - releases their reserved items back to `available`,
+  - refunds buyers to the last cent (ledger reference `trade-expiry-refund-<tradeId>`),
+  - retries refunds that failed earlier (self-heal window: 24h),
+  - marks overdue `queued` withdrawals as `sla_breached` and returns their items.
+- Manual endpoint (admin session): `POST /api/v1/admin/sweeper/run`
+
+```json
+{
+  "limit": 200
+}
+```
+
+- Scheduled endpoint (no admin session): `GET /api/cron/sweep` — Vercel Cron calls it
+  with `Authorization: Bearer $CRON_SECRET` (see `.env.example`; configured in the
+  Vercel project env). Hobby plans only fire crons once a day, so also keep this
+  endpoint in the daily control loop when there is no Pro plan.
+- The sweeper and the cron also reconcile trades/withdrawals against real Steam
+  offer states (`verifiedTrades`/`steamFailedTrades`/`verifiedWithdrawals`/
+  `steamFailedWithdrawals` in the response) — see procedure 10.
+- Post-checks:
+  - `expiredTrades` / `refundedTrades` / `sweptWithdrawals` counters make sense
+    against dashboard backlog,
+  - no new `pending` trades older than their SLA window (15 min BOT / 60 min P2P)
+    remain after two consecutive runs — if they do, the executor is stuck:
+    run the manual executor (procedure 2) and check dead-letter jobs.
+- Money-path note: buyer refunds and seller settlements use UNIQUE ledger
+  references, so re-running the sweeper can never double-pay anyone.
+
+## 10) Steam Offer Verification (real trade execution)
+
+Prerequisite: `STEAM_API_KEY` set on the api-server (a key bound to the
+PLATFORM'S Steam account — the key can only see offers where that account is
+the sender or the recipient). Without the key the marketplace stays in
+simulated mode (`SIM-`/`WDR-` offer ids) and this procedure does not apply.
+
+Attaching a real offer (after sending the actual Steam trade offer from the
+platform account in the Steam client):
+
+- For a trade: `POST /api/v1/admin/trades/{tradeId}/attach-offer`
+
+```json
+{
+  "offerId": "1234567890123456789"
+}
+```
+
+- For a withdrawal: `POST /api/v1/admin/withdrawals/{withdrawalId}/attach-offer`
+  (same payload). The withdrawal must still be `queued`/`processing`/`sent`.
+- Reconcile immediately after attaching (otherwise cron/workers pick it up):
+
+  - `POST /api/v1/admin/trades/{tradeId}/reconcile` → `{"action": "..."}`
+  - `POST /api/v1/admin/withdrawals/{withdrawalId}/reconcile` → `{"action": "..."}`
+
+State mapping (what the reconciler does with the upstream Steam state):
+
+| Steam state | Trade action | Withdrawal action |
+| --- | --- | --- |
+| `accepted` (3) | settle: seller paid base price, platform captures fee, item sold | status `completed`, user notified |
+| `in_escrow` (10) | settle deferred; `expiresAt` extended by 16 days so the expiry sweeper cannot refund an in-flight escrow | status `completed` (offer was accepted; Steam holds items up to 15 days) |
+| `active` (2) / `created_needs_confirmation` (9) | waiting — no action | waiting — no action |
+| not visible to the key (`null`) | `unknown` — no action; check the offer id and that the offer involves the platform account | same |
+| `canceled` / `declined` / `expired` / `countered` / `invalid` / `invalid_items` / `canceled_by_second_factor` | trade `failed`, item released, buyer refunded (`trade-steam-fail-refund-<tradeId>`) | status `failed`, item returned to inventory, user notified |
+
+Operational notes:
+
+- Users cannot self-confirm a trade that has a REAL offer attached — the API
+  returns 409 `TRADE_VERIFICATION_REQUIRED`; settlement happens only through
+  verified reconciliation or an explicit admin completion (procedure 7, use
+  with evidence).
+- Reconciliation writes `steam_offer_*` events into the trade event log
+  (`GET /api/v1/trades/{tradeId}/events`) — the audit trail for every state
+  decision.
+- Polling is throttled (max once per offer per minute per process) to respect
+  Steam Web API rate limits.
+
 ## Before/After Checklists
 
 ## Before high-impact admin action

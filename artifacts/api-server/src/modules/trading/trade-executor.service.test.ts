@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   creditAvailable: vi.fn(),
   notify: vi.fn(),
+  getPlatformUserId: vi.fn(),
 }));
 
 vi.mock("@workspace/db", () => ({
@@ -24,6 +25,12 @@ vi.mock("../wallet/wallet.service.js", () => ({
   },
 }));
 
+vi.mock("../wallet/platform-account.service.js", () => ({
+  platformAccountService: {
+    getPlatformUserId: mocks.getPlatformUserId,
+  },
+}));
+
 vi.mock("../notifications/notification.service.js", () => ({
   notificationService: {
     notify: mocks.notify,
@@ -32,11 +39,17 @@ vi.mock("../notifications/notification.service.js", () => ({
 
 import { tradeExecutorService } from "./trade-executor.service.js";
 
-function makeTx() {
+interface TxOptions {
+  tradeUpdateReturning?: Array<{ id: number }>;
+}
+
+function makeTx(options: TxOptions = {}) {
   return {
     update: () => ({
       set: () => ({
-        where: () => ({}),
+        where: () => ({
+          returning: () => options.tradeUpdateReturning ?? [{ id: 42 }],
+        }),
       }),
     }),
     insert: () => ({
@@ -71,10 +84,14 @@ describe("TradeExecutorService.markTradeCompleted", () => {
     mocks.transaction.mockReset();
     mocks.creditAvailable.mockReset();
     mocks.notify.mockReset();
+    mocks.getPlatformUserId.mockReset();
     mocks.transaction.mockImplementation(
       async (handler: (tx: ReturnType<typeof makeTx>) => Promise<unknown>) =>
         handler(makeTx()),
     );
+    mocks.getPlatformUserId.mockResolvedValue(1);
+    mocks.creditAvailable.mockResolvedValue(undefined);
+    mocks.notify.mockResolvedValue(undefined);
   });
 
   it("rejects confirming a pending trade (money-printer guard)", async () => {
@@ -100,28 +117,85 @@ describe("TradeExecutorService.markTradeCompleted", () => {
     expect(mocks.notify).not.toHaveBeenCalled();
   });
 
-  it("completes an offer_sent trade and credits the seller once", async () => {
-    mocks.findTrade.mockResolvedValue(baseTrade);
-    mocks.creditAvailable.mockResolvedValue(undefined);
-    mocks.notify.mockResolvedValue(undefined);
-
-    const result = await tradeExecutorService.markTradeCompleted(42);
-
-    expect(result).toBe(baseTrade);
-    expect(mocks.creditAvailable).toHaveBeenCalledTimes(1);
-    expect(mocks.creditAvailable).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 9,
-        amount: 10.8,
-        referenceId: "trade-sale-42",
-      }),
-    );
-    expect(mocks.notify).toHaveBeenCalledTimes(1);
-  });
-
   it("returns null for a missing trade", async () => {
     mocks.findTrade.mockResolvedValue(undefined);
 
     expect(await tradeExecutorService.markTradeCompleted(999)).toBeNull();
+  });
+
+  it("splits settlement: seller gets basePrice, platform captures the fee", async () => {
+    mocks.findTrade.mockResolvedValue(baseTrade);
+
+    const result = await tradeExecutorService.markTradeCompleted(42);
+
+    expect(result).toBe(baseTrade);
+    expect(mocks.creditAvailable).toHaveBeenCalledTimes(2);
+
+    expect(mocks.creditAvailable).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        userId: 9,
+        amount: 10,
+        kind: "trade_sale_hold",
+        referenceId: "trade-sale-42",
+      }),
+    );
+    expect(mocks.creditAvailable).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        userId: 1,
+        amount: 0.8,
+        kind: "fee",
+        referenceId: "platform-fee-42",
+      }),
+    );
+
+    expect(mocks.notify).toHaveBeenCalledTimes(1);
+    expect(mocks.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 9, title: "Trade completed" }),
+    );
+  });
+
+  it("settles a platform-owned item (no seller) fully to the platform", async () => {
+    mocks.findTrade.mockResolvedValue({ ...baseTrade, sellerId: null });
+
+    await tradeExecutorService.markTradeCompleted(42);
+
+    expect(mocks.creditAvailable).toHaveBeenCalledTimes(2);
+    expect(mocks.creditAvailable).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        userId: 1,
+        amount: 10,
+        referenceId: "trade-sale-42",
+      }),
+    );
+    expect(mocks.creditAvailable).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        userId: 1,
+        amount: 0.8,
+        referenceId: "platform-fee-42",
+      }),
+    );
+    // No seller exists → no user notification on the settlement path.
+    expect(mocks.notify).not.toHaveBeenCalled();
+  });
+
+  it("does not settle when a concurrent caller completed the trade first", async () => {
+    const completed = { ...baseTrade, status: "completed" as const };
+    mocks.findTrade
+      .mockResolvedValueOnce(baseTrade) // initial read: still offer_sent
+      .mockResolvedValueOnce(completed); // re-read after losing the CAS
+    mocks.transaction.mockImplementation(
+      async (handler: (tx: ReturnType<typeof makeTx>) => Promise<unknown>) =>
+        handler(makeTx({ tradeUpdateReturning: [] })),
+    );
+
+    const result = await tradeExecutorService.markTradeCompleted(42);
+
+    expect(result).toBe(completed);
+    expect(mocks.creditAvailable).not.toHaveBeenCalled();
+    expect(mocks.notify).not.toHaveBeenCalled();
   });
 });

@@ -39,4 +39,28 @@ router.use("/v1", (req, res, next) => {
     .catch(next);
 });
 
+/** Lazy-load the cron router for the same reason as v1 (no DB import on boot). */
+let cronRouter: IRouter | undefined;
+let cronLoad: Promise<void> | undefined;
+
+function loadCron(): Promise<void> {
+  if (cronRouter) return Promise.resolve();
+  cronLoad ??= import("./cron.js").then((mod) => {
+    cronRouter = mod.default;
+  });
+  return cronLoad;
+}
+
+router.use("/cron", (req, res, next) => {
+  void loadCron()
+    .then(() => {
+      if (!cronRouter) {
+        next(new Error("cron router failed to load"));
+        return;
+      }
+      cronRouter(req, res, next);
+    })
+    .catch(next);
+});
+
 export default router;

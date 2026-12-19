@@ -97,4 +97,13 @@ export function validateCriticalEnv(): void {
       );
     }
   }
+
+  // Optional: unlocks the scheduled cron sweep (expire stale trades, refunds,
+  // overdue-withdrawal release). Without it the endpoint stays closed and only
+  // the admin sweeper + per-user lazy sweeps run.
+  if (!hasValue(process.env.CRON_SECRET)) {
+    console.warn(
+      "[env] CRON_SECRET is not configured; the /api/cron/sweep endpoint stays closed in production.",
+    );
+  }
 }

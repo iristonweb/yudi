@@ -10,6 +10,7 @@ import { and, eq, inArray, lte, or } from "drizzle-orm";
 import { logger } from "../../lib/logger.js";
 import { AppError } from "../../core/errors.js";
 import { walletService } from "../wallet/wallet.service.js";
+import { platformAccountService } from "../wallet/platform-account.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 
 const BASE_RETRY_DELAY_MS = 10_000;
@@ -188,14 +189,17 @@ export class TradeExecutorService {
   }
 
   /**
-   * Complete a trade, crediting the seller.
+   * Complete a trade: credit the seller the BASE price and capture the
+   * marketplace fee (liquidity fee + spread) on the platform revenue account.
    *
    * Guards (money-critical):
    * - Only trades in `offer_sent`/`accepted` may be completed — this closes the
    *   "instant self-confirm from pending" money-printer hole.
+   * - The status UPDATE is a compare-and-set (`WHERE status IN (...)` with
+   *   `.returning()`): the loser of a concurrent confirm skips settlement
+   *   entirely, so credits never run twice.
    * - Already-completed trades return the row unchanged (idempotent replay),
-   *   so double calls never credit the seller twice (ledger UNIQUE referenceId
-   *   is the second line of defense).
+   *   and ledger UNIQUE referenceId is the second line of defense.
    */
   async markTradeCompleted(tradeId: number) {
     const trade = await db.query.tradesTable.findFirst({
@@ -215,8 +219,9 @@ export class TradeExecutorService {
       );
     }
 
+    let winner = false;
     await db.transaction(async (tx) => {
-      await tx
+      const rows = await tx
         .update(tradesTable)
         .set({
           status: "completed",
@@ -228,7 +233,10 @@ export class TradeExecutorService {
             eq(tradesTable.id, trade.id),
             inArray(tradesTable.status, ["offer_sent", "accepted"]),
           ),
-        );
+        )
+        .returning({ id: tradesTable.id });
+      winner = rows.length > 0;
+      if (!winner) return;
 
       await tx
         .update(itemsTable)
@@ -247,20 +255,56 @@ export class TradeExecutorService {
       });
     });
 
-    // Move seller value to hold lane (simplified: credit to available in this version).
+    if (!winner) {
+      // A concurrent caller completed this trade first — settlement already ran.
+      const current = await db.query.tradesTable.findFirst({
+        where: eq(tradesTable.id, trade.id),
+      });
+      return current ?? trade;
+    }
+
+    const feeTotal = parseFloat(trade.liquidityFee) + parseFloat(trade.spread);
+
+    // Seller settlement: base price only. The liquidity fee and the spread are
+    // platform revenue and must never leak to the seller (previously the seller
+    // received totalPrice and the platform earned nothing on any trade).
     if (trade.sellerId) {
       await walletService.creditAvailable({
         userId: trade.sellerId,
-        amount: parseFloat(trade.totalPrice),
+        amount: parseFloat(trade.basePrice),
         kind: "trade_sale_hold",
         referenceId: `trade-sale-${trade.id}`,
         tradeId: trade.id,
-        metadata: "credited after trade completion",
+        metadata: "seller settlement (base price)",
       });
       await notificationService.notify({
         userId: trade.sellerId,
         title: "Trade completed",
-        message: `Trade #${trade.id} completed. Funds were credited to your balance.`,
+        message: `Trade #${trade.id} completed. ${trade.basePrice} USD was credited to your balance (marketplace fee: ${feeTotal.toFixed(2)} USD).`,
+      });
+    } else {
+      // Platform-owned item (BOT lane): the platform acts as the seller.
+      const platformUserId = await platformAccountService.getPlatformUserId();
+      await walletService.creditAvailable({
+        userId: platformUserId,
+        amount: parseFloat(trade.basePrice),
+        kind: "trade_sale_hold",
+        referenceId: `trade-sale-${trade.id}`,
+        tradeId: trade.id,
+        metadata: "platform-owned item settlement",
+      });
+    }
+
+    // Platform fee revenue (liquidity fee + spread) on every completed trade.
+    if (feeTotal > 0) {
+      const platformUserId = await platformAccountService.getPlatformUserId();
+      await walletService.creditAvailable({
+        userId: platformUserId,
+        amount: feeTotal,
+        kind: "fee",
+        referenceId: `platform-fee-${trade.id}`,
+        tradeId: trade.id,
+        metadata: "marketplace fee (liquidity fee + spread)",
       });
     }
 

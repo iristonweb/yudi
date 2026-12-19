@@ -37,6 +37,17 @@ const DEFAULT_STEAM_API_BASE_URL = "https://api.steampowered.com";
 const REQUEST_TIMEOUT_MS = 10_000;
 
 /**
+ * Explicit fetch response contract to avoid `Response` type collisions in
+ * Vercel/TypeScript build environments (same pattern as the inventory sync
+ * and OpenID verify clients).
+ */
+interface FetchHttpResponse {
+  readonly ok: boolean;
+  readonly status: number;
+  json(): Promise<unknown>;
+}
+
+/**
  * Read-only Steam Web API client. NOTE: an API key only sees offers where its
  * account is a party (sender or recipient) — attach offers sent to/from the
  * platform's Steam account.
@@ -53,10 +64,10 @@ export class SteamWebApiOfferClient implements SteamOfferClient {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-      const response = await fetch(url, {
+      const response = (await fetch(url, {
         signal: controller.signal,
         headers: { Accept: "application/json" },
-      });
+      })) as FetchHttpResponse;
       if (!response.ok) {
         throw new AppError(
           "STEAM_OFFER_LOOKUP_FAILED",

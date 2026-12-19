@@ -1,5 +1,11 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "$schema": "https://openapi.vercel.sh/current/vercel.json",
   "installCommand": "cd ../.. && pnpm install",
-  "buildCommand": "pnpm exec tsc -b ../../lib/db && node ../../lib/db/scripts/verify-esm-dist.mjs"
+  "buildCommand": "pnpm exec tsc -b ../../lib/db && node ../../lib/db/scripts/verify-esm-dist.mjs",
+  "crons": [
+    {
+      "path": "/api/cron/sweep",
+      "schedule": "0 3 * * *"
+    }
+  ]
 }

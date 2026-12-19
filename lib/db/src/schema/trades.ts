@@ -8,6 +8,7 @@ import {
   pgEnum,
   index,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users.js";
@@ -59,6 +60,10 @@ export const tradesTable = pgTable(
     sellerIdx: index("idx_trades_seller_id").on(t.sellerId),
     itemIdx: index("idx_trades_item_id").on(t.itemId),
     createdAtIdx: index("idx_trades_created_at").on(t.createdAt),
+    // Partial index matching the expiry sweeper's WHERE clause.
+    expirySweepIdx: index("idx_trades_expiry_sweep")
+      .on(t.expiresAt)
+      .where(sql`status IN ('pending', 'offer_sent')`),
   }),
 );
 

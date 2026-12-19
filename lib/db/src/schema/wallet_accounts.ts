@@ -8,7 +8,9 @@ import {
   pgEnum,
   uniqueIndex,
   index,
+  check,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users.js";
@@ -47,6 +49,16 @@ export const walletAccountsTable = pgTable(
       t.currency,
     ),
     userIdx: index("idx_wallet_accounts_user_id").on(t.userId),
+    // Defense in depth behind the conditional-UPDATE debit: the DB itself
+    // refuses negative balances (also fails loudly on pre-fix corruption).
+    availableNonNegative: check(
+      "wallet_accounts_available_nonnegative",
+      sql`${t.availableBalance} >= 0`,
+    ),
+    holdNonNegative: check(
+      "wallet_accounts_hold_nonnegative",
+      sql`${t.holdBalance} >= 0`,
+    ),
   }),
 );
 

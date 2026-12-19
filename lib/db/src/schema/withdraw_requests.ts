@@ -9,6 +9,7 @@ import {
   boolean,
   index,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users.js";
@@ -53,6 +54,10 @@ export const withdrawRequestsTable = pgTable(
   (t) => ({
     userIdx: index("idx_withdraw_requests_user_id").on(t.userId),
     statusIdx: index("idx_withdraw_requests_status").on(t.status),
+    // Partial index matching the SLA sweeper's WHERE clause.
+    slaSweepIdx: index("idx_withdraw_requests_sla_sweep")
+      .on(t.slaDeadlineAt)
+      .where(sql`status = 'queued'`),
   }),
 );
 

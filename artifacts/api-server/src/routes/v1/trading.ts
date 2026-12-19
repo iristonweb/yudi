@@ -5,8 +5,10 @@ import { tradeEventsTable, tradesTable } from "@workspace/db/schema";
 import { and, eq, or, desc, count } from "drizzle-orm";
 import { requireAuth } from "../../middleware/auth.js";
 import { defaultRateLimit, strictRateLimit } from "../../middleware/rate-limit.js";
-import { NotFoundError, ForbiddenError, ValidationError } from "../../core/errors.js";
+import { NotFoundError, ForbiddenError, ValidationError, AppError } from "../../core/errors.js";
 import { tradeExecutorService } from "../../modules/trading/trade-executor.service.js";
+import { tradeExpiryService } from "../../modules/trading/trade-expiry.service.js";
+import { isSimulatedOfferId } from "../../modules/steam/steam-offer-client.js";
 import { captureRiskSignal } from "../../middleware/risk-signal.js";
 
 const router = Router();
@@ -53,6 +55,15 @@ router.get("/", requireAuth, defaultRateLimit, async (req, res, next) => {
     const userId = req.user!.userId;
     const { limit, offset } = parsePagination(req.query.limit, req.query.offset);
     const status = typeof req.query.status === "string" ? req.query.status.trim() : "";
+
+    // Opportunistic expiry sweep for the requesting user: refunds the buyer
+    // and releases items for trades past their SLA window. Cheap when clean
+    // (one indexed query); never allowed to break the listing itself.
+    try {
+      await tradeExpiryService.sweepStaleTradesForUser(userId, 20);
+    } catch {
+      // best-effort — cron/admin sweeps remain the authoritative path
+    }
 
     const userFilter = or(
       eq(tradesTable.buyerId, userId),
@@ -127,6 +138,14 @@ router.get("/:tradeId", requireAuth, defaultRateLimit, async (req, res, next) =>
     }
     const userId = req.user!.userId;
 
+    // Expire this trade first when its SLA window passed, so the user sees the
+    // refunded/released state instead of a stale pending row.
+    try {
+      await tradeExpiryService.expireTradeIfStale(tradeId);
+    } catch {
+      // best-effort — cron/admin sweeps remain the authoritative path
+    }
+
     const trade = await db.query.tradesTable.findFirst({
       where: eq(tradesTable.id, tradeId),
     });
@@ -191,6 +210,18 @@ router.post("/:tradeId/confirm", requireAuth, strictRateLimit, async (req, res, 
     if (trade.buyerId !== req.user!.userId && trade.sellerId !== req.user!.userId) {
       throw new ForbiddenError("Access denied to this trade");
     }
+
+    // Trades backed by a REAL Steam offer settle only through verified
+    // reconciliation (or explicit admin override) — a user self-confirm must
+    // not bypass the upstream Steam state.
+    if (trade.steamTradeOfferId && !isSimulatedOfferId(trade.steamTradeOfferId)) {
+      throw new AppError(
+        "TRADE_VERIFICATION_REQUIRED",
+        "This trade is verified against a live Steam offer; it completes automatically once Steam confirms it",
+        409,
+      );
+    }
+
     await tradeExecutorService.markTradeCompleted(tradeId);
     const updated = await db.query.tradesTable.findFirst({
       where: eq(tradesTable.id, tradeId),

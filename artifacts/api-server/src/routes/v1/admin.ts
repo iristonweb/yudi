@@ -7,14 +7,21 @@ import {
   payoutRequestsTable,
   riskFlagsTable,
   supportTicketsTable,
+  tradeEventsTable,
+  tradesTable,
   usersTable,
+  withdrawRequestsTable,
 } from "@workspace/db/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { requireAuth } from "../../middleware/auth.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { strictRateLimit } from "../../middleware/rate-limit.js";
-import { NotFoundError, ValidationError } from "../../core/errors.js";
+import { NotFoundError, ValidationError, ConflictError } from "../../core/errors.js";
 import { tradeExecutorService } from "../../modules/trading/trade-executor.service.js";
+import { tradeExpiryService } from "../../modules/trading/trade-expiry.service.js";
+import { withdrawalSweepService } from "../../modules/withdrawals/withdrawal-sweep.service.js";
+import { offerReconciliationService } from "../../modules/steam/offer-reconciliation.service.js";
+import { isValidSteamOfferId } from "../../modules/steam/steam-offer-client.js";
 import { riskEngineService } from "../../modules/risk/risk-engine.service.js";
 import { steamCatalogSyncService } from "../../modules/catalog/steam-catalog-sync.service.js";
 
@@ -31,6 +38,149 @@ router.post("/executor/run", async (req, res, next) => {
     );
     const results = await tradeExecutorService.processDueJobs(limit);
     res.json({ processed: results.length, results });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Manual sweep (also runs via cron at /api/cron/sweep): expires stale trades
+ * (refund + release item), retries missing refunds, releases items stuck
+ * behind overdue withdrawals and reconciles trades/withdrawals against real
+ * Steam offer states (when STEAM_API_KEY is configured).
+ */
+router.post("/sweeper/run", async (req, res, next) => {
+  try {
+    const limit = Math.min(
+      Math.max(parseInt(String((req.body as Record<string, unknown>)?.limit ?? "200"), 10) || 200, 1),
+      500,
+    );
+    const trades = await tradeExpiryService.sweepExpiredTrades(limit);
+    const sweptWithdrawals = await withdrawalSweepService.sweepOverdueWithdrawals(limit);
+    const reconciledTrades = await offerReconciliationService.reconcileDueTrades(
+      Math.min(Math.ceil(limit / 4), 100),
+    );
+    const reconciledWithdrawals =
+      await offerReconciliationService.reconcileDueWithdrawals(
+        Math.min(Math.ceil(limit / 4), 100),
+      );
+    res.json({
+      expiredTrades: trades.expired,
+      refundedTrades: trades.refunded,
+      sweptWithdrawals,
+      verifiedTrades: reconciledTrades.completed,
+      steamFailedTrades: reconciledTrades.failed,
+      verifiedWithdrawals: reconciledWithdrawals.completed,
+      steamFailedWithdrawals: reconciledWithdrawals.failed,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Attach a REAL Steam offer id to a trade (verified mode). */
+router.post("/trades/:tradeId/attach-offer", async (req, res, next) => {
+  try {
+    const tradeId = parseInt(String(req.params.tradeId), 10);
+    if (!Number.isInteger(tradeId) || tradeId <= 0) {
+      throw new ValidationError("tradeId must be positive integer");
+    }
+    const offerId = String(
+      (req.body as Record<string, unknown>)?.offerId ?? "",
+    ).trim();
+    if (!isValidSteamOfferId(offerId)) {
+      throw new ValidationError("offerId must be a numeric Steam trade offer id (6-20 digits)");
+    }
+
+    const rows = await db
+      .update(tradesTable)
+      .set({ steamTradeOfferId: offerId, updatedAt: new Date() })
+      .where(
+        and(
+          eq(tradesTable.id, tradeId),
+          inArray(tradesTable.status, ["pending", "offer_sent"]),
+        ),
+      )
+      .returning({ id: tradesTable.id });
+    if (rows.length === 0) {
+      throw new ConflictError(
+        "Trade is not attachable (it must still be pending/offer_sent)",
+      );
+    }
+
+    await db.insert(tradeEventsTable).values({
+      tradeId,
+      eventType: "steam_offer_attached",
+      eventStatus: "ok",
+      actor: "admin",
+      payload: { offerId },
+    });
+
+    res.json({ success: true, offerId });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Reconcile a single trade against its real Steam offer state now. */
+router.post("/trades/:tradeId/reconcile", async (req, res, next) => {
+  try {
+    const tradeId = parseInt(String(req.params.tradeId), 10);
+    if (!Number.isInteger(tradeId) || tradeId <= 0) {
+      throw new ValidationError("tradeId must be positive integer");
+    }
+    const action = await offerReconciliationService.reconcileTradeOffer(tradeId);
+    res.json({ action });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Attach a REAL Steam offer id to a withdrawal (verified mode). */
+router.post("/withdrawals/:withdrawalId/attach-offer", async (req, res, next) => {
+  try {
+    const withdrawalId = parseInt(String(req.params.withdrawalId), 10);
+    if (!Number.isInteger(withdrawalId) || withdrawalId <= 0) {
+      throw new ValidationError("withdrawalId must be positive integer");
+    }
+    const offerId = String(
+      (req.body as Record<string, unknown>)?.offerId ?? "",
+    ).trim();
+    if (!isValidSteamOfferId(offerId)) {
+      throw new ValidationError("offerId must be a numeric Steam trade offer id (6-20 digits)");
+    }
+
+    const rows = await db
+      .update(withdrawRequestsTable)
+      .set({ steamTradeOfferId: offerId, updatedAt: new Date() })
+      .where(
+        and(
+          eq(withdrawRequestsTable.id, withdrawalId),
+          inArray(withdrawRequestsTable.status, ["queued", "processing", "sent"]),
+        ),
+      )
+      .returning({ id: withdrawRequestsTable.id });
+    if (rows.length === 0) {
+      throw new ConflictError(
+        "Withdrawal is not attachable (it must still be queued/processing/sent)",
+      );
+    }
+
+    res.json({ success: true, offerId });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Reconcile a single withdrawal against its real Steam offer state now. */
+router.post("/withdrawals/:withdrawalId/reconcile", async (req, res, next) => {
+  try {
+    const withdrawalId = parseInt(String(req.params.withdrawalId), 10);
+    if (!Number.isInteger(withdrawalId) || withdrawalId <= 0) {
+      throw new ValidationError("withdrawalId must be positive integer");
+    }
+    const action = await offerReconciliationService.reconcileWithdrawalOffer(withdrawalId);
+    res.json({ action });
   } catch (err) {
     next(err);
   }

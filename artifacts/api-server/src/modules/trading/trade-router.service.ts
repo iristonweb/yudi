@@ -6,6 +6,7 @@ import { ConflictError, NotFoundError, AppError } from "../../core/errors.js";
 import { logger } from "../../lib/logger.js";
 import { tradeExecutorService } from "./trade-executor.service.js";
 import { walletService } from "../wallet/wallet.service.js";
+import { platformAccountService } from "../wallet/platform-account.service.js";
 import { riskEngineService } from "../risk/risk-engine.service.js";
 import { notificationService } from "../notifications/notification.service.js";
 
@@ -50,6 +51,27 @@ export class TradeRouterService {
       throw new AppError(
         "ITEM_UNAVAILABLE",
         `Item is currently ${item.status}`,
+        409,
+      );
+    }
+
+    // Iteration B part 2 — dedicated lanes: BOT trades fulfill instantly from
+    // the platform liquidity pool (items owned by the SYSTEM account), P2P
+    // trades from user listings. The buyer cannot pick a lane the item is
+    // not listed in.
+    const platformUserId = await platformAccountService.getPlatformUserId();
+    const isPoolItem = item.ownerId === platformUserId;
+    if (input.tradeType === "bot" && !isPoolItem) {
+      throw new AppError(
+        "BOT_LANE_REQUIRES_POOL_ITEM",
+        "BOT lane purchases are only available for items from the platform liquidity pool",
+        409,
+      );
+    }
+    if (input.tradeType === "p2p" && isPoolItem) {
+      throw new AppError(
+        "P2P_LANE_REQUIRES_USER_ITEM",
+        "P2P lane purchases are only available for items listed by users",
         409,
       );
     }
@@ -118,7 +140,7 @@ export class TradeRouterService {
     });
 
     const totalPrice = parseFloat(trade!.totalPrice);
-    let buyerDebited = false;
+    let buyerFundsHeld = false;
     try {
       const risk = await riskEngineService.evaluateTrade({
         userId: input.buyerId,
@@ -133,22 +155,23 @@ export class TradeRouterService {
         );
       }
 
-      await walletService.debitAvailable({
+      // Iteration B hold semantics: buyer funds move into the hold bucket
+      // (visible as holdBalance in the wallet) instead of silently leaving the
+      // account at purchase; settlement consumes the hold, refunds release it.
+      await walletService.placeTradeHold({
         userId: input.buyerId,
         amount: totalPrice,
-        kind: "trade_purchase",
         tradeId: trade!.id,
-        referenceId: `trade-buy-${trade!.id}`,
-        metadata: "trade creation debit",
+        metadata: "trade creation hold",
       });
-      buyerDebited = true;
+      buyerFundsHeld = true;
 
       await tradeExecutorService.enqueueTradeExecution(trade!.id);
     } catch (err) {
       // Money-path integrity: any failure AFTER the trade/item reservation was
       // committed must release the reserved item and refund the buyer,
       // otherwise the item stays stuck in `reserved` forever.
-      await this.compensateFailedTrade(trade!.id, { refundBuyer: buyerDebited });
+      await this.compensateFailedTrade(trade!.id, { refundBuyer: buyerFundsHeld });
       throw err;
     }
 
@@ -215,12 +238,13 @@ export class TradeRouterService {
       });
 
       if (input.refundBuyer) {
-        await walletService.creditAvailable({
+        // Hold-based trades release the hold back to available; legacy trades
+        // (pre-hold direct debits) get a plain credit — handled inside.
+        await walletService.refundTradeFunds({
           userId: trade.buyerId,
           amount: parseFloat(trade.totalPrice),
-          kind: "hold_release",
-          referenceId: `trade-refund-${trade.id}`,
           tradeId: trade.id,
+          referenceId: `trade-refund-${trade.id}`,
           metadata: "compensation refund after failed trade creation",
         });
         await notificationService.notify({

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   findManyTrades: vi.fn(),
   findLedgerEntry: vi.fn(),
   transaction: vi.fn(),
-  creditAvailable: vi.fn(),
+  refundTradeFunds: vi.fn(),
   notify: vi.fn(),
 }));
 
@@ -27,7 +27,7 @@ vi.mock("@workspace/db", () => ({
 
 vi.mock("../wallet/wallet.service.js", () => ({
   walletService: {
-    creditAvailable: mocks.creditAvailable,
+    refundTradeFunds: mocks.refundTradeFunds,
   },
 }));
 
@@ -84,13 +84,13 @@ describe("TradeExpiryService", () => {
     mocks.findManyTrades.mockReset();
     mocks.findLedgerEntry.mockReset();
     mocks.transaction.mockReset();
-    mocks.creditAvailable.mockReset();
+    mocks.refundTradeFunds.mockReset();
     mocks.notify.mockReset();
     mocks.transaction.mockImplementation(
       async (handler: (tx: ReturnType<typeof makeTx>) => Promise<unknown>) =>
         handler(makeTx()),
     );
-    mocks.creditAvailable.mockResolvedValue(undefined);
+    mocks.refundTradeFunds.mockResolvedValue(undefined);
     mocks.notify.mockResolvedValue(undefined);
   });
 
@@ -103,11 +103,11 @@ describe("TradeExpiryService", () => {
       const result = await tradeExpiryService.sweepExpiredTrades(50);
 
       expect(result).toEqual({ expired: 1, refunded: 1 });
-      expect(mocks.creditAvailable).toHaveBeenCalledWith(
+      expect(mocks.refundTradeFunds).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: 7,
           amount: 10.8,
-          kind: "hold_release",
+          tradeId: 42,
           referenceId: "trade-expiry-refund-42",
         }),
       );
@@ -131,7 +131,7 @@ describe("TradeExpiryService", () => {
       const result = await tradeExpiryService.sweepExpiredTrades(50);
 
       expect(result).toEqual({ expired: 0, refunded: 0 });
-      expect(mocks.creditAvailable).not.toHaveBeenCalled();
+      expect(mocks.refundTradeFunds).not.toHaveBeenCalled();
       expect(mocks.notify).not.toHaveBeenCalled();
     });
 
@@ -144,7 +144,7 @@ describe("TradeExpiryService", () => {
       const result = await tradeExpiryService.sweepExpiredTrades(50);
 
       expect(result).toEqual({ expired: 0, refunded: 1 });
-      expect(mocks.creditAvailable).toHaveBeenCalledWith(
+      expect(mocks.refundTradeFunds).toHaveBeenCalledWith(
         expect.objectContaining({
           referenceId: "trade-expiry-refund-42",
         }),
@@ -160,7 +160,7 @@ describe("TradeExpiryService", () => {
       const result = await tradeExpiryService.sweepExpiredTrades(50);
 
       expect(result).toEqual({ expired: 0, refunded: 0 });
-      expect(mocks.creditAvailable).not.toHaveBeenCalled();
+      expect(mocks.refundTradeFunds).not.toHaveBeenCalled();
     });
 
     it("survives a transaction failure without throwing", async () => {
@@ -188,7 +188,7 @@ describe("TradeExpiryService", () => {
         where: unknown;
       };
       expect(inspect(callArg.where, { depth: 8 })).toContain("buyerId");
-      expect(mocks.creditAvailable).toHaveBeenCalledWith(
+      expect(mocks.refundTradeFunds).toHaveBeenCalledWith(
         expect.objectContaining({ userId: 7 }),
       );
     });
@@ -199,7 +199,7 @@ describe("TradeExpiryService", () => {
       mocks.findTrade.mockResolvedValue(staleTrade);
 
       expect(await tradeExpiryService.expireTradeIfStale(42)).toBe(true);
-      expect(mocks.creditAvailable).toHaveBeenCalledTimes(1);
+      expect(mocks.refundTradeFunds).toHaveBeenCalledTimes(1);
     });
 
     it("ignores a trade whose SLA window has not passed", async () => {
@@ -209,7 +209,7 @@ describe("TradeExpiryService", () => {
       });
 
       expect(await tradeExpiryService.expireTradeIfStale(42)).toBe(false);
-      expect(mocks.creditAvailable).not.toHaveBeenCalled();
+      expect(mocks.refundTradeFunds).not.toHaveBeenCalled();
     });
 
     it("ignores non-expirable statuses and missing trades", async () => {
@@ -219,7 +219,7 @@ describe("TradeExpiryService", () => {
       mocks.findTrade.mockResolvedValue(undefined);
       expect(await tradeExpiryService.expireTradeIfStale(42)).toBe(false);
 
-      expect(mocks.creditAvailable).not.toHaveBeenCalled();
+      expect(mocks.refundTradeFunds).not.toHaveBeenCalled();
     });
   });
 });

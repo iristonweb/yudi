@@ -150,15 +150,16 @@ export class TradeExpiryService {
   /**
    * Refund the buyer after expiry. Idempotent: the ledger referenceId is
    * unique, so a replayed refund rolls back instead of double-crediting.
+   * Hold-based trades release the hold back to available; legacy trades
+   * (pre-hold direct debits) get a plain credit — handled inside.
    */
   private async refundBuyer(trade: TradeRow): Promise<boolean> {
     try {
-      await walletService.creditAvailable({
+      await walletService.refundTradeFunds({
         userId: trade.buyerId,
         amount: parseFloat(trade.totalPrice),
-        kind: "hold_release",
-        referenceId: expiryRefundReference(trade.id),
         tradeId: trade.id,
+        referenceId: expiryRefundReference(trade.id),
         metadata: "expired trade refund",
       });
       await notificationService.notify({

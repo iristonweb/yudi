@@ -43,10 +43,10 @@ function makeTx(
         return {
           where: () => ({
             returning: () => updateReturning,
-            }),
-          };
-        },
-      }),
+          }),
+        };
+      },
+    }),
     insert: () => ({
       values: (arg: Record<string, unknown>) => {
         captured.insertArgs.push(arg);

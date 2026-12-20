@@ -238,6 +238,16 @@ export class TradeExecutorService {
       winner = rows.length > 0;
       if (!winner) return;
 
+      // Iteration B hold semantics: consume the buyer's hold in the SAME
+      // transaction (drizzle nests walletService's db.transaction as a
+      // savepoint), so a completed trade can never leave funds stuck in hold.
+      // Legacy trades (pre-hold direct debits) are a no-op inside.
+      await walletService.settleTradeHold({
+        userId: trade.buyerId,
+        amount: parseFloat(trade.totalPrice),
+        tradeId: trade.id,
+      });
+
       await tx
         .update(itemsTable)
         .set({

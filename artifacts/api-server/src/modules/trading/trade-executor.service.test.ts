@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   findTrade: vi.fn(),
   transaction: vi.fn(),
   creditAvailable: vi.fn(),
+  settleTradeHold: vi.fn(),
   notify: vi.fn(),
   getPlatformUserId: vi.fn(),
 }));
@@ -22,6 +23,7 @@ vi.mock("@workspace/db", () => ({
 vi.mock("../wallet/wallet.service.js", () => ({
   walletService: {
     creditAvailable: mocks.creditAvailable,
+    settleTradeHold: mocks.settleTradeHold,
   },
 }));
 
@@ -83,6 +85,7 @@ describe("TradeExecutorService.markTradeCompleted", () => {
     mocks.findTrade.mockReset();
     mocks.transaction.mockReset();
     mocks.creditAvailable.mockReset();
+    mocks.settleTradeHold.mockReset().mockResolvedValue(true);
     mocks.notify.mockReset();
     mocks.getPlatformUserId.mockReset();
     mocks.transaction.mockImplementation(
@@ -104,6 +107,7 @@ describe("TradeExecutorService.markTradeCompleted", () => {
       },
     );
     expect(mocks.creditAvailable).not.toHaveBeenCalled();
+    expect(mocks.settleTradeHold).not.toHaveBeenCalled();
   });
 
   it("returns the trade unchanged when already completed (idempotent)", async () => {
@@ -114,6 +118,7 @@ describe("TradeExecutorService.markTradeCompleted", () => {
 
     expect(result).toBe(completed);
     expect(mocks.creditAvailable).not.toHaveBeenCalled();
+    expect(mocks.settleTradeHold).not.toHaveBeenCalled();
     expect(mocks.notify).not.toHaveBeenCalled();
   });
 
@@ -129,6 +134,11 @@ describe("TradeExecutorService.markTradeCompleted", () => {
     const result = await tradeExecutorService.markTradeCompleted(42);
 
     expect(result).toBe(baseTrade);
+    // Hold-based trades drain the buyer's hold inside the completion
+    // transaction (legacy trades return false inside — no-op).
+    expect(mocks.settleTradeHold).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 7, amount: 10.8, tradeId: 42 }),
+    );
     expect(mocks.creditAvailable).toHaveBeenCalledTimes(2);
 
     expect(mocks.creditAvailable).toHaveBeenNthCalledWith(
@@ -196,6 +206,7 @@ describe("TradeExecutorService.markTradeCompleted", () => {
 
     expect(result).toBe(completed);
     expect(mocks.creditAvailable).not.toHaveBeenCalled();
+    expect(mocks.settleTradeHold).not.toHaveBeenCalled();
     expect(mocks.notify).not.toHaveBeenCalled();
   });
 });

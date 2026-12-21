@@ -49,14 +49,45 @@ const INV_BADGE_CLASS =
 
 const INVENTORY_PREVIEW_LIMIT = 24;
 
+/** Данные старше этого порога считаются «последним синком», а не свежими. */
+const STALE_INVENTORY_MS = 120_000;
+
+const getSyncErrorCode = (err: unknown): string | null => {
+  if (err instanceof ApiError && err.data && typeof err.data === "object") {
+    const code = (err.data as { code?: unknown }).code;
+    if (typeof code === "string" && code.trim()) return code;
+  }
+  return null;
+};
+
 const getSyncErrorMessage = (err: unknown): string => {
+  if (getSyncErrorCode(err) === "STEAM_INVENTORY_RATE_LIMITED") {
+    return "Steam ограничивает частоту запросов с сервера. Повторите синхронизацию через минуту.";
+  }
   if (err instanceof ApiError && err.data && typeof err.data === "object") {
     const maybeError = (err.data as { error?: unknown }).error;
     if (typeof maybeError === "string" && maybeError.trim()) {
       return maybeError;
     }
   }
-  return err instanceof Error ? err.message : "Sync failed";
+  return err instanceof Error ? err.message : "Синхронизация не удалась";
+};
+
+const formatSyncTime = (iso: string): string => {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return "неизвестно, когда";
+  const minutes = Math.floor((Date.now() - ts) / 60_000);
+  if (minutes < 1) return "только что";
+  if (minutes < 60) return `${minutes} мин назад`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} ч назад`;
+  return `${Math.floor(hours / 24)} дн назад`;
+};
+
+const isStaleInventory = (cachedAt: string | null | undefined): boolean => {
+  if (!cachedAt) return false;
+  const ts = Date.parse(cachedAt);
+  return Number.isFinite(ts) && Date.now() - ts > STALE_INVENTORY_MS;
 };
 
 export default function CabinetPage() {
@@ -108,9 +139,15 @@ export default function CabinetPage() {
           queryKey: getListMarketplaceItemsQueryKey(),
         }),
       ]);
+      const servedStale =
+        synced.cached && isStaleInventory(synced.cachedAt ?? undefined);
       toast({
-        title: "Инвентарь Steam синхронизирован",
-        description: `Загружено предметов: ${synced.totalCount}. Объявления на маркетплейсе обновлены.`,
+        title: servedStale
+          ? "Показан последний успешный синк"
+          : "Инвентарь Steam синхронизирован",
+        description: servedStale
+          ? "Steam ограничивает частоту запросов с сервера. Повторите синхронизацию через минуту."
+          : `Загружено предметов: ${synced.totalCount}. Объявления на маркетплейсе обновлены.`,
       });
     } catch (err) {
       toast({
@@ -185,18 +222,50 @@ export default function CabinetPage() {
               </div>
             </div>
 
-            {inventorySyncFailed && (
+            {inventorySyncFailed && !myInventory && (
               <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4 text-sm">
                 <p className="font-mono text-destructive">
                   {getSyncErrorMessage(inventorySyncErrorData)}
                 </p>
                 <p className="text-xs font-mono text-muted-foreground mt-2">
-                  Если инвентарь закрыт: Steam → Настройки → Конфиденциальность
-                  → «Инвентарь: Публичный», затем нажмите «Синхронизировать»
-                  ещё раз.
+                  {getSyncErrorCode(inventorySyncErrorData) ===
+                  "STEAM_INVENTORY_PRIVATE"
+                    ? "Если инвентарь закрыт: Steam → Настройки → Конфиденциальность → «Инвентарь: Публичный», затем нажмите «Синхронизировать» ещё раз."
+                    : getSyncErrorCode(inventorySyncErrorData) ===
+                      "STEAM_INVENTORY_RATE_LIMITED"
+                      ? "Подождите около минуты и нажмите «Синхронизировать» ещё раз — загрузится свежая версия."
+                      : "Проверьте, что инвентарь Steam публичный, и нажмите «Синхронизировать» ещё раз."}
                 </p>
               </div>
             )}
+
+            {inventorySyncFailed && myInventory && (
+              <div className="bg-primary/10 border border-primary/30 rounded-lg p-4 text-sm">
+                <p className="font-mono text-primary">
+                  {getSyncErrorMessage(inventorySyncErrorData)}
+                </p>
+                <p className="text-xs font-mono text-muted-foreground mt-2">
+                  Показаны предметы последнего успешного синка
+                  {myInventory.cachedAt
+                    ? ` (${formatSyncTime(myInventory.cachedAt)})`
+                    : ""}
+                  . Подождите около минуты и синхронизируйте ещё раз.
+                </p>
+              </div>
+            )}
+
+            {isStaleInventory(myInventory?.cachedAt) &&
+              !inventorySyncFailed &&
+              myInventory &&
+              myInventory.items.length > 0 && (
+                <p className="text-xs font-mono text-muted-foreground">
+                  Данные последнего успешного синка
+                  {myInventory.cachedAt
+                    ? ` — ${formatSyncTime(myInventory.cachedAt)}`
+                    : ""}
+                  .
+                </p>
+              )}
 
             {!inventorySyncFailed && myInventory && myInventory.items.length === 0 && (
               <div className="bg-card border border-border rounded-lg p-8 text-center">

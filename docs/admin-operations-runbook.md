@@ -280,14 +280,33 @@ inventory from steamcommunity.com into `items` and shows it in the
 `/profiles/{id}/inventory/json/730/2/` first (Steam blocks anonymous
 server-side calls to the modern `/inventory/{id}/730/2` endpoint with
 401/403), modern endpoint as fallback, browser-like headers, one 429 retry
-honoring Retry-After.
+honoring Retry-After (skipped when Retry-After exceeds the in-request wait
+cap — retrying inside that window only burns the attempt).
+
+Rate-limit resilience (this is the part users hit most from prod):
+
+- **Live-sync throttle.** At most one live Steam fetch per Steam ID per
+  `STEAM_INVENTORY_MIN_SYNC_INTERVAL_MS` (default 60 s, cap 600 s). Within
+  the window the latest synced inventory is served (memory cache, else DB
+  rows) with `cached=true` and a `syncWarning` about throttling — repeated
+  «Синхронизировать» clicks can no longer earn the whole deployment a 429.
+- **Stale-if-error.** When a live sync fails with `STEAM_INVENTORY_RATE_LIMITED`
+  or `STEAM_INVENTORY_FETCH_FAILED` and the user has previously synced items,
+  the last successful sync is served from the DB (`items` where
+  `status != 'withdrawn'`, `cachedAt` = max `updated_at`) with a stale-data
+  warning instead of a 503 — the UI shows the skins plus a "данные последнего
+  синка" notice. `STEAM_INVENTORY_PRIVATE` is exempt: it stays a hard 403
+  because hiding it would conceal the exact Steam setting the user must
+  change. The hard 503/502 only happens when the user has never synced
+  anything successfully.
 
 Symptom → diagnosis table:
 
 | User sees | API error code | Cause | Fix |
 | --- | --- | --- | --- |
 | "Steam inventory is private…" + RU hint | `STEAM_INVENTORY_PRIVATE` (403) | Profile/inventory visibility is Private in Steam | User opens Steam → Settings → Privacy → Inventory: **Public**, presses Sync again. No server action needed. |
-| "Steam is rate limiting…" | `STEAM_INVENTORY_RATE_LIMITED` (503) | Steam throttled the server IP (datacenter IPs are limited fast) | Wait ~60 s, retry. If it persists in prod, set `STEAM_INVENTORY_BASE_URL` (below). |
+| "Steam is rate limiting…" | `STEAM_INVENTORY_RATE_LIMITED` (503) | Steam throttled the server IP **and the user has no previous sync in the DB** (otherwise stale data is served instead of an error) | Wait ~60 s, retry. If it persists in prod, set `STEAM_INVENTORY_BASE_URL` (below). |
+| Items shown + «данные последнего успешного синка» notice | — (200, `cached=true`, stale `cachedAt`) | Live sync was throttled or Steam rate-limited it; last successful sync served from the DB | Nothing to fix; user can re-sync after ~60 s for fresh data. |
 | Empty inventory section, no error | — (trusted sync, 0 items) | No CS2 items in the inventory, or items are not marketable | Verify in the Steam client; `diagnostics.skippedMissingMarketHash` shows filtered items. |
 | Generic "Steam inventory endpoint is unavailable" | `STEAM_INVENTORY_FETCH_FAILED` (502) | Steam 5xx/timeout or payload changed | Check logs `Steam inventory sync failed` with `steamSyncErrorDetails`. |
 
@@ -295,7 +314,8 @@ Operational notes:
 
 - Response `diagnostics.endpoint` tells which layer answered
   (`legacy` or `paginated`) — the fastest signal that a Steam change landed.
-- Sync results are cached 60 s per Steam ID; `?refresh=true` bypasses it.
+- Sync results are cached 60 s per Steam ID; `?refresh=true` bypasses the
+  cache but NOT the live-sync throttle.
 - `POST /api/v1/inventory/bots/sync` (BOT pool seeding) uses the same pipeline,
   so the same table applies to missing BOT stock.
 

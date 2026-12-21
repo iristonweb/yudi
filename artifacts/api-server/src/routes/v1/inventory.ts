@@ -28,6 +28,12 @@ function steamSyncMessageFromSource(source: unknown): string {
   if (source === "steam_timeout") {
     return "Steam inventory sync timed out. Please retry in a few seconds.";
   }
+  if (source === "steam_rate_limited") {
+    return "Steam is rate limiting sync requests from the server. Please retry in a minute.";
+  }
+  if (source === "steam_access_denied") {
+    return "Steam refused access to the inventory endpoint. Your profile or inventory may be private.";
+  }
   if (source === "steam_upstream_http") {
     return "Steam inventory endpoint is unavailable right now. Please retry shortly.";
   }
@@ -36,6 +42,9 @@ function steamSyncMessageFromSource(source: unknown): string {
   }
   return "Steam inventory sync failed. Check inventory visibility and try again.";
 }
+
+const INVENTORY_SYNC_HINT =
+  "Open Steam → Settings → Privacy → Inventory: Public, then press Sync again.";
 
 router.get("/:steamId", requireAuth, defaultRateLimit, async (req, res, next) => {
   try {
@@ -58,24 +67,46 @@ router.get("/:steamId", requireAuth, defaultRateLimit, async (req, res, next) =>
         refresh: req.query.refresh,
       });
     } catch (err) {
-      if (err instanceof AppError && err.code === "STEAM_INVENTORY_FETCH_FAILED") {
+      if (
+        err instanceof AppError &&
+        (err.code === "STEAM_INVENTORY_FETCH_FAILED" ||
+          err.code === "STEAM_INVENTORY_PRIVATE" ||
+          err.code === "STEAM_INVENTORY_RATE_LIMITED")
+      ) {
         const requestId = requestIdFrom(req);
         logger.warn(
           {
             requestId,
             steamId,
             userId: req.user?.userId,
+            code: err.code,
             steamSyncErrorDetails: err.details ?? null,
           },
           "Steam inventory sync failed",
         );
+        // Private inventory is the #1 user-fixable cause of "my skins do not
+        // show up": Steam answers 403/401 to anonymous requests for it, so
+        // the message must say exactly what to change in Steam settings.
+        const isPrivateInventory = err.code === "STEAM_INVENTORY_PRIVATE";
+        const isRateLimited = err.code === "STEAM_INVENTORY_RATE_LIMITED";
+        const message = isPrivateInventory
+          ? "Steam inventory is private. Set inventory visibility to Public in Steam privacy settings and retry sync."
+          : isRateLimited
+            ? steamSyncMessageFromSource("steam_rate_limited")
+            : steamSyncMessageFromSource(
+                (err.details as { source?: unknown } | undefined)?.source,
+              );
         throw new AppError(
-          err.code,
-          steamSyncMessageFromSource((err.details as { source?: unknown } | undefined)?.source),
-          err.statusCode,
+          isPrivateInventory ? "STEAM_INVENTORY_PRIVATE" : err.code,
+          message,
+          isPrivateInventory ? 403 : err.statusCode,
           {
             ...(err.details ?? {}),
-            hint: "Set Steam inventory visibility to Public and retry sync.",
+            hint: isPrivateInventory
+              ? INVENTORY_SYNC_HINT
+              : isRateLimited
+                ? "Wait ~60 seconds and press Sync again."
+                : "Set Steam inventory visibility to Public and retry sync.",
             requestId,
           },
         );

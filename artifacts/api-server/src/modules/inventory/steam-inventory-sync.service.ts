@@ -137,6 +137,22 @@ const DEFAULT_CONTEXT_ID = "2";
 const DEFAULT_STEAM_COMMUNITY_BASE_URL = "https://steamcommunity.com";
 
 /**
+ * Minimum interval between live Steam sync attempts per Steam ID. Impatient
+ * "Sync" clicks (and cold serverless instances on page loads) are the fastest
+ * way to earn the whole deployment a hard 429 from Steam, so within this window
+ * the latest synced inventory (memory cache, else DB) is served instead.
+ * Tunable via STEAM_INVENTORY_MIN_SYNC_INTERVAL_MS.
+ */
+const DEFAULT_MIN_SYNC_INTERVAL_MS = 60_000;
+const MAX_MIN_SYNC_INTERVAL_MS = 600_000;
+const DEFAULT_STALE_RATE_LIMIT_WARNING =
+  "Steam rate limited the sync request; showing the last successful sync.";
+const DEFAULT_STALE_FETCH_WARNING =
+  "Steam inventory sync failed; showing the last successful sync.";
+const THROTTLED_SYNC_WARNING =
+  "Live sync throttled: the previous live sync was less than a minute ago; showing the latest synced inventory.";
+
+/**
  * Steam aggressively blocks/rate-limits anonymous inventory requests from
  * datacenter IPs (Vercel/AWS). When that becomes a production problem, point
  * STEAM_INVENTORY_BASE_URL at a tiny relay with a residential IP that
@@ -284,18 +300,35 @@ function describeErrorForLog(err: unknown): Record<string, unknown> {
   return { message: err instanceof Error ? err.message : String(err) };
 }
 
+interface SyncCacheEntry {
+  cachedAt: string;
+  expiresAt: number;
+  items: NormalizedInventoryItem[];
+  syncStatus: SyncStatus;
+  syncWarning: string | null;
+  diagnostics: SyncDiagnostics | null;
+}
+
+/**
+ * Result served without a fresh live Steam fetch: either a throttled live
+ * sync (memory cache or DB rows) or a stale-if-error fallback from the DB.
+ */
+interface ThrottledSyncResult {
+  items: NormalizedInventoryItem[];
+  totalCount: number;
+  cached: boolean;
+  cachedAt: string;
+  syncStatus: SyncStatus;
+  syncWarning: string | null;
+  diagnostics: SyncDiagnostics | null;
+  upsertSummary: UpsertSummary | null;
+}
+
 class SteamInventorySyncService {
-  private readonly cache = new Map<
-    string,
-    {
-      cachedAt: string;
-      expiresAt: number;
-      items: NormalizedInventoryItem[];
-      syncStatus: SyncStatus;
-      syncWarning: string | null;
-      diagnostics: SyncDiagnostics | null;
-    }
-  >();
+  private readonly cache = new Map<string, SyncCacheEntry>();
+
+  /** Timestamp of the last live Steam sync attempt per Steam ID. */
+  private readonly lastLiveSyncAt = new Map<string, number>();
 
   async syncUserInventory(input: {
     steamId: string;
@@ -326,7 +359,32 @@ class SteamInventorySyncService {
       };
     }
 
-    const { items, diagnostics } = await this.fetchSteamInventory(input.steamId);
+    const throttled = await this.serveThrottledInventory(input, cached);
+    if (throttled) {
+      return throttled;
+    }
+
+    let items: NormalizedInventoryItem[];
+    let diagnostics: SyncDiagnostics;
+    try {
+      ({ items, diagnostics } = await this.fetchSteamInventory(input.steamId));
+      this.lastLiveSyncAt.set(input.steamId, Date.now());
+    } catch (err) {
+      // A definitive "profile/inventory is private" answer must stay visible:
+      // masking it with stale data would hide the exact setting the user has
+      // to change, so it is rethrown untouched.
+      if (err instanceof AppError && err.code === "STEAM_INVENTORY_PRIVATE") {
+        throw err;
+      }
+      // A failed live attempt still counts toward the throttle window.
+      this.lastLiveSyncAt.set(input.steamId, Date.now());
+      const stale = await this.serveStaleInventoryOnSyncError(input, err);
+      if (stale) {
+        return stale;
+      }
+      throw err;
+    }
+
     const trustDecision = decideSyncTrust(diagnostics);
     const syncWarning = buildSyncWarning(trustDecision.reason);
     const upsertSummary = await this.upsertItems(input.userId, items, {
@@ -379,6 +437,167 @@ class SteamInventorySyncService {
       diagnostics,
       upsertSummary,
     };
+  }
+
+  /**
+   * Live-sync throttle: when the previous live Steam attempt for this user is
+   * fresher than STEAM_INVENTORY_MIN_SYNC_INTERVAL_MS, serve the latest
+   * synced inventory (memory cache, else DB rows) instead of hitting Steam
+   * again. Returns null when the window has passed or when there is no synced
+   * data to serve yet, in which case a live sync proceeds as usual.
+   */
+  private async serveThrottledInventory(
+    input: { steamId: string; userId: number },
+    cached: SyncCacheEntry | undefined,
+  ): Promise<ThrottledSyncResult | null> {
+    const minIntervalMs = this.minSyncIntervalMs();
+    const sinceLastLiveMs =
+      Date.now() - (this.lastLiveSyncAt.get(input.steamId) ?? 0);
+    if (sinceLastLiveMs < minIntervalMs) {
+      if (cached) {
+        logger.info(
+          {
+            steamId: input.steamId,
+            userId: input.userId,
+            sinceLastLiveMs,
+            minIntervalMs,
+          },
+          "Steam inventory live sync throttled; serving cached inventory",
+        );
+        return {
+          items: cached.items,
+          totalCount: cached.items.length,
+          cached: true,
+          cachedAt: cached.cachedAt,
+          syncStatus: cached.syncStatus,
+          syncWarning: cached.syncWarning ?? THROTTLED_SYNC_WARNING,
+          diagnostics: cached.diagnostics,
+          upsertSummary: null,
+        };
+      }
+
+      const dbInventory = await this.loadDbInventory(input.userId);
+      if (dbInventory) {
+        logger.info(
+          {
+            steamId: input.steamId,
+            userId: input.userId,
+            sinceLastLiveMs,
+            minIntervalMs,
+            staleItems: dbInventory.items.length,
+          },
+          "Steam inventory live sync throttled; serving last successful sync from DB",
+        );
+        return {
+          items: dbInventory.items,
+          totalCount: dbInventory.items.length,
+          cached: true,
+          cachedAt: dbInventory.lastSyncedAt.toISOString(),
+          syncStatus: "trusted",
+          syncWarning: THROTTLED_SYNC_WARNING,
+          diagnostics: null,
+          upsertSummary: null,
+        };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Stale-if-error: when a live sync fails with a transient upstream error
+   * (rate limit, network, 5xx) and the user has previously synced items, the
+   * last successful sync is served from the DB with a warning instead of
+   * failing the request. Only STEAM_INVENTORY_PRIVATE is exempt — see
+   * syncUserInventory. Returns null when there is nothing to serve.
+   */
+  private async serveStaleInventoryOnSyncError(
+    input: { steamId: string; userId: number },
+    err: unknown,
+  ): Promise<ThrottledSyncResult | null> {
+    if (
+      !(err instanceof AppError) ||
+      (err.code !== "STEAM_INVENTORY_RATE_LIMITED" &&
+        err.code !== "STEAM_INVENTORY_FETCH_FAILED")
+    ) {
+      return null;
+    }
+
+    const dbInventory = await this.loadDbInventory(input.userId);
+    if (!dbInventory) {
+      return null;
+    }
+
+    logger.warn(
+      {
+        steamId: input.steamId,
+        userId: input.userId,
+        code: err.code,
+        steamSyncErrorDetails: err.details ?? null,
+        staleItems: dbInventory.items.length,
+        lastSyncedAt: dbInventory.lastSyncedAt.toISOString(),
+      },
+      "Steam inventory sync failed; serving last successful sync from DB",
+    );
+    return {
+      items: dbInventory.items,
+      totalCount: dbInventory.items.length,
+      cached: true,
+      cachedAt: dbInventory.lastSyncedAt.toISOString(),
+      syncStatus: "trusted",
+      syncWarning:
+        err.code === "STEAM_INVENTORY_RATE_LIMITED"
+          ? DEFAULT_STALE_RATE_LIMIT_WARNING
+          : DEFAULT_STALE_FETCH_WARNING,
+      diagnostics: null,
+      upsertSummary: null,
+    };
+  }
+
+  /**
+   * Load the user's last synced inventory from Postgres. Serverless instances
+   * are cold most of the time, so the DB — not the in-memory cache — is the
+   * source of truth for "what did the last successful sync look like".
+   * Rows marked withdrawn are filtered out to match live-sync semantics.
+   */
+  private async loadDbInventory(
+    userId: number,
+  ): Promise<{ items: NormalizedInventoryItem[]; lastSyncedAt: Date } | null> {
+    const rows = await db.query.itemsTable.findMany({
+      where: eq(itemsTable.ownerId, userId),
+    });
+    if (rows.length === 0) {
+      return null;
+    }
+
+    const items: NormalizedInventoryItem[] = [];
+    for (const row of rows) {
+      if (row.status === "withdrawn") continue;
+      items.push({
+        assetId: row.assetId,
+        steamItemId: row.steamItemId,
+        marketHashName: row.marketHashName,
+        iconUrl: row.iconUrl ?? null,
+        inspectUrl: row.inspectUrl ?? null,
+        condition: row.condition ?? null,
+        rarity: row.rarity ?? null,
+        isStatTrak: row.isStatTrak,
+        isSouvenir: row.isSouvenir,
+      });
+    }
+
+    const lastSyncedAt = rows.reduce(
+      (latest, row) => (row.updatedAt > latest ? row.updatedAt : latest),
+      rows[0].updatedAt,
+    );
+    return { items, lastSyncedAt };
+  }
+
+  private minSyncIntervalMs(): number {
+    const raw = Number(process.env.STEAM_INVENTORY_MIN_SYNC_INTERVAL_MS);
+    if (!Number.isFinite(raw) || raw < 0) {
+      return DEFAULT_MIN_SYNC_INTERVAL_MS;
+    }
+    return Math.min(raw, MAX_MIN_SYNC_INTERVAL_MS);
   }
 
   /**
@@ -642,13 +861,19 @@ class SteamInventorySyncService {
 
   /**
    * GET a Steam community endpoint with browser-like headers, mapping every
-   * failure mode to a typed AppError. Retries once on 429 while honoring
-   * Retry-After (capped) before giving up with STEAM_INVENTORY_RATE_LIMITED.
+   * failure mode to a typed AppError. Retries once on 429, but only when the
+   * requested Retry-After fits inside the in-request wait cap: when Steam
+   * asks to back off for longer, retrying inside that window would only burn
+   * the second attempt into the same 429. Persistent rate limiting surfaces
+   * as STEAM_INVENTORY_RATE_LIMITED with the observed retryAfterMs attached.
    */
   private async fetchSteamJson<TPayload>(input: {
     url: URL;
     upstreamPath: string;
   }): Promise<TPayload> {
+    let lastRateLimitDetails:
+      | { retryAfterMs?: unknown }
+      | undefined = undefined;
     for (let attempt = 1; attempt <= RATE_LIMIT_RETRY_MAX_ATTEMPTS; attempt += 1) {
       try {
         return await this.fetchSteamJsonOnce<TPayload>(input);
@@ -657,11 +882,22 @@ class SteamInventorySyncService {
           err instanceof AppError &&
           (err.details as { source?: unknown } | undefined)?.source ===
             "steam_rate_limited";
-        if (!isRateLimit || attempt === RATE_LIMIT_RETRY_MAX_ATTEMPTS) {
+        if (!isRateLimit) {
           throw err;
         }
-        const retryAfterMs = (err.details as { retryAfterMs?: unknown } | undefined)
-          ?.retryAfterMs;
+        lastRateLimitDetails = err.details as { retryAfterMs?: unknown };
+        const retryAfterMs = lastRateLimitDetails.retryAfterMs;
+        if (attempt === RATE_LIMIT_RETRY_MAX_ATTEMPTS) {
+          break;
+        }
+        if (
+          typeof retryAfterMs === "number" &&
+          retryAfterMs > RATE_LIMIT_RETRY_MAX_MS
+        ) {
+          // Steam wants a back-off longer than we can wait inside a single
+          // request — fall through to the rate-limit error immediately.
+          break;
+        }
         const waitMs =
           typeof retryAfterMs === "number"
             ? Math.min(Math.max(retryAfterMs, 500), RATE_LIMIT_RETRY_MAX_MS)
@@ -673,11 +909,17 @@ class SteamInventorySyncService {
         await new Promise((resolve) => setTimeout(resolve, waitMs));
       }
     }
+    const observedRetryAfterMs = lastRateLimitDetails?.retryAfterMs;
     throw new AppError(
       "STEAM_INVENTORY_RATE_LIMITED",
       "Steam is rate limiting inventory requests from the server. Please retry in a minute.",
       503,
-      { upstreamPath: input.upstreamPath },
+      {
+        upstreamPath: input.upstreamPath,
+        ...(typeof observedRetryAfterMs === "number"
+          ? { retryAfterMs: observedRetryAfterMs }
+          : {}),
+      },
     );
   }
 

@@ -192,6 +192,15 @@ This runbook is for operating admin and ops tasks without a dedicated admin pane
     run the manual executor (procedure 2) and check dead-letter jobs.
 - Money-path note: buyer refunds and seller settlements use UNIQUE ledger
   references, so re-running the sweeper can never double-pay anyone.
+- Hold semantics (Iteration B): buyer funds for a new trade move
+  `available → hold` at creation (ledger debit `trade-hold-<tradeId>` marks the
+  trade as hold-based). Refunds release `hold → available`; settlement drains
+  the hold inside the completion transaction. Trades created BEFORE the hold
+  rollout (direct debits, no `trade-hold-` entry) are still refunded with a
+  plain credit — both paths share the same references and idempotency. If a
+  refund or settlement logs `HOLD_BALANCE_MISSING`, the hold entry exists but
+  the funds are gone — treat it as a money-integrity incident, do NOT re-run
+  blindly; reconcile the account's ledger against its balances first.
 
 ## 10) Steam Offer Verification (real trade execution)
 
@@ -239,6 +248,28 @@ Operational notes:
   decision.
 - Polling is throttled (max once per offer per minute per process) to respect
   Steam Web API rate limits.
+
+## 11) BOT Liquidity Pool (dedicated BOT-lane stock)
+
+The BOT lane fulfills instantly from the platform's own inventory: items owned
+by the SYSTEM account (lazily bootstrapped user "YUDI Platform", steamId
+`SYSTEM`). P2P trades are user listings; the router rejects lane/ownership
+mismatches (409 `BOT_LANE_REQUIRES_POOL_ITEM` / `P2P_LANE_REQUIRES_USER_ITEM`).
+
+- List pool stock: `GET /api/v1/admin/bot-pool` → items + summary
+  `{total, available}`.
+- Add an item to the pool: `POST /api/v1/admin/bot-pool/{itemId}/add` —
+  transfers ownership to SYSTEM and lists it as `available`. Refuses items
+  locked by an active trade (`reserved` / `in_trade` / `sold`).
+- Take a pool item off the market: `POST /api/v1/admin/bot-pool/{itemId}/retire`
+  (status → `withdrawn`, stays platform-owned; re-add later with `add`).
+- Post-checks:
+  - the item shows in `GET /api/v1/admin/bot-pool` with status `available`,
+  - on the marketplace it now appears with `sellerType: "bot"`,
+  - a BOT-lane purchase of it proceeds; a P2P purchase returns 409.
+- Lane health: `GET /api/v1/admin/dashboard` → `laneHealth[]` (fill rate,
+  timeout rate, dead letters per lane). A rising bot-lane `timeoutRate` means
+  pool delivery SLA is slipping — check the executor queue (procedures 1 and 2).
 
 ## Before/After Checklists
 

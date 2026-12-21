@@ -95,12 +95,14 @@ if (!tradableItem) {
   throw new Error("No tradable item found for current user");
 }
 
+// The item belongs to another user, so the P2P lane is the valid choice
+// (BOT lane is reserved for the platform liquidity pool — Iteration B).
 const createTrade = await request("/api/v1/trading/trades", {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({
     itemId: tradableItem.id,
-    tradeType: "bot",
+    tradeType: "p2p",
     idempotencyKey: `smoke-${Date.now()}`,
   }),
 });

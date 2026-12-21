@@ -138,3 +138,64 @@ Still open in Iteration A (part 2+):
   Steam client and attaches its id — the verification loop is already real).
 - Webhook/push-based state updates instead of polling once offer volume
   justifies it.
+
+### 2026-12-19 — Iteration B (part 1): end-to-end hold/escrow semantics
+
+Implemented:
+
+- **Wallet hold lifecycle** (`modules/wallet/wallet.service.ts`):
+  `placeTradeHold` moves buyer funds `available → hold` in ONE conditional
+  UPDATE (atomic against double-spend; ledger debit `trade_purchase` with the
+  dedicated reference `trade-hold-<tradeId>`); `settleTradeHold` drains the
+  hold at settlement; `refundTradeFunds` releases it back to available on
+  refunds — all three carry the same money-path guards as the classic
+  debit/credit operations (conditional UPDATE winner check, UNIQUE ledger
+  reference idempotency, loud `HOLD_BALANCE_MISSING` on integrity violations).
+- **Trade creation** (`trade-router.service.ts`): the buyer's total price is
+  now HELD (visible as `holdBalance` in the wallet endpoints/UI) instead of
+  silently leaving the account at purchase; the post-commit compensation
+  releases the hold when risk/enqueue steps fail.
+- **Settlement atomicity** (`trade-executor.service.ts`): the hold is consumed
+  INSIDE the same transaction that flips the trade to `completed` (drizzle
+  savepoint), so a completed trade can never leave funds stuck in hold;
+  seller/platform credits are unchanged.
+- **Refund paths** (expiry sweeper, Steam-fail reconciliation, creation
+  compensation): all three release the hold when present. Legacy in-flight
+  trades (created before the hold rollout as direct debits) are detected via
+  the missing `trade-hold-<tradeId>` ledger entry and refunded with a plain
+  credit — same references, same idempotency, sweeper self-heal untouched.
+- **Zero schema changes**: hold movements deliberately stay out of the ledger
+  (it continues to mirror available-balance movements 1:1), so the Postgres
+  `wallet_ledger_kind` enum and the production DB are untouched — no
+  migration needed, deploy-safe alongside in-flight trades.
+
+Still open in Iteration B (part 2+): dedicated BOT liquidity pool +
+lane-specific pricing rules, lane-scoped risk policies, and lane health
+observability (fill rate, timeout rate, dead-letter by lane).
+
+### 2026-12-19 — Iteration B (part 2): dedicated BOT liquidity pool + lane observability
+
+Implemented:
+
+- **Lane enforcement** (`trade-router.service.ts`): BOT purchases now require
+  a platform-owned item (the liquidity pool) and P2P purchases a user listing —
+  the buyer can no longer pick a lane the item is not listed in
+  (`BOT_LANE_REQUIRES_POOL_ITEM` / `P2P_LANE_REQUIRES_USER_ITEM`, 409).
+- **Pool operations surface** (`routes/v1/admin.ts`): `GET /api/v1/admin/bot-pool`
+  (stock + `{total, available}` summary), `POST /bot-pool/{itemId}/add`
+  (moves an item into the pool: ownership → SYSTEM, status `available`;
+  refuses items locked by active trades), `POST /bot-pool/{itemId}/retire`
+  (takes a pool item off the market; re-adding later is possible).
+- **Lane-aware public API** (`routes/v1/items.ts` + `openapi.yaml` →
+  regenerated clients): every marketplace item now exposes `sellerType:
+  "bot" | "user"`. The buy dialog derives the lane from it (BOT = instant
+  pool delivery, P2P = user seller) instead of offering an invalid choice.
+- **Lane health observability** (`GET /api/v1/admin/dashboard`): per-lane
+  totals, completed/expired/failed counts, dead letters, fill and timeout
+  rates.
+- **Zero schema changes** — the pool is simply items owned by the SYSTEM
+  account; lane-specific pricing stays as before (BOT 3%+5%, P2P 1%+2%).
+
+Still open in Iteration B (part 3): lane-scoped risk policies/velocity
+controls; SQL group-by aggregation for the dashboard once trade volume grows
+(the current windowed fetch covers the whole table at today's scale).

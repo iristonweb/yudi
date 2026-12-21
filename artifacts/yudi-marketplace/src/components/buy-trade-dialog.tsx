@@ -23,7 +23,11 @@ type TradeType = "bot" | "p2p";
 interface BuyTradeDialogProps {
   item: Pick<
     MarketplaceItem,
-    "id" | "marketHashName" | "previewBotTotal" | "previewP2pTotal"
+    | "id"
+    | "marketHashName"
+    | "previewBotTotal"
+    | "previewP2pTotal"
+    | "sellerType"
   >;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -43,9 +47,12 @@ export default function BuyTradeDialog({
     },
   });
   const createTrade = useCreateTrade();
-  const [tradeType, setTradeType] = useState<TradeType>("bot");
   const [error, setError] = useState<string | null>(null);
 
+  // Iteration B: the lane is a property of the item, not a buyer choice —
+  // BOT items fulfill instantly from the platform liquidity pool, user
+  // items trade on the P2P lane (the API rejects mismatches).
+  const tradeType: TradeType = item.sellerType === "bot" ? "bot" : "p2p";
   const total = tradeType === "bot" ? item.previewBotTotal : item.previewP2pTotal;
 
   const handleConfirm = () => {
@@ -102,21 +109,21 @@ export default function BuyTradeDialog({
           </div>
         ) : (
           <>
-            <div className="flex gap-2">
-              {(["bot", "p2p"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTradeType(t)}
-                  className={`flex-1 py-2 text-sm rounded border transition-colors ${
-                    tradeType === t
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-background text-muted-foreground border-border hover:border-primary/50"
-                  }`}
-                >
-                  {t.toUpperCase()}
-                </button>
-              ))}
+            <div className="flex items-center gap-2 text-xs">
+              <span
+                className={`px-2 py-1 rounded border font-bold ${
+                  tradeType === "bot"
+                    ? "border-primary text-primary"
+                    : "border-border text-muted-foreground"
+                }`}
+              >
+                {tradeType.toUpperCase()}
+              </span>
+              <span className="text-muted-foreground">
+                {tradeType === "bot"
+                  ? "Мгновенная доставка из пула платформы"
+                  : "Доставка от продавца (P2P)"}
+              </span>
             </div>
             <div className="rounded border border-border bg-background/50 p-3 space-y-1 text-sm">
               <div className="flex justify-between text-muted-foreground">

@@ -245,6 +245,17 @@ export interface CreateWithdrawalRequest {
   tradeUrl: string;
 }
 
+/**
+ * BOT items fulfill instantly from the platform liquidity pool; user items trade on the P2P lane
+ */
+export type MarketplaceItemSellerType =
+  (typeof MarketplaceItemSellerType)[keyof typeof MarketplaceItemSellerType];
+
+export const MarketplaceItemSellerType = {
+  bot: "bot",
+  user: "user",
+} as const;
+
 export interface MarketplaceItem {
   id: number;
   ownerId: number;
@@ -264,6 +275,8 @@ export interface MarketplaceItem {
   weaponCategory: string;
   previewBotTotal: number;
   previewP2pTotal: number;
+  /** BOT items fulfill instantly from the platform liquidity pool; user items trade on the P2P lane */
+  sellerType: MarketplaceItemSellerType;
 }
 
 export type SellerListingsResponseSummary = {

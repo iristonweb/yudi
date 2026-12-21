@@ -1976,6 +1976,10 @@ components:
           type: number
         previewP2pTotal:
           type: number
+        sellerType:
+          type: string
+          enum: [bot, user]
+          description: BOT items fulfill instantly from the platform liquidity pool; user items trade on the P2P lane
       required:
         - id
         - ownerId
@@ -1986,6 +1990,7 @@ components:
         - weaponCategory
         - previewBotTotal
         - previewP2pTotal
+        - sellerType
 
     SellerListingsResponse:
       type: object

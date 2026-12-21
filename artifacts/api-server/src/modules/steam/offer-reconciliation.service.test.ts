@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   findManyWithdrawals: vi.fn(),
   transaction: vi.fn(),
   updateReturning: [] as Array<{ id: number }>,
-  creditAvailable: vi.fn(),
+  refundTradeFunds: vi.fn(),
   notify: vi.fn(),
   markTradeCompleted: vi.fn(),
   getOffer: vi.fn(),
@@ -39,7 +39,7 @@ vi.mock("@workspace/db", () => ({
 }));
 
 vi.mock("../wallet/wallet.service.js", () => ({
-  walletService: { creditAvailable: mocks.creditAvailable },
+  walletService: { refundTradeFunds: mocks.refundTradeFunds },
 }));
 
 vi.mock("../notifications/notification.service.js", () => ({
@@ -123,7 +123,7 @@ describe("OfferReconciliationService — trades", () => {
     mocks.findManyWithdrawals.mockReset();
     mocks.transaction.mockReset();
     mocks.updateReturning.length = 0;
-    mocks.creditAvailable.mockReset().mockResolvedValue(undefined);
+    mocks.refundTradeFunds.mockReset().mockResolvedValue(undefined);
     mocks.notify.mockReset().mockResolvedValue(undefined);
     mocks.markTradeCompleted.mockReset().mockResolvedValue(baseTrade);
     mocks.getOffer.mockReset();
@@ -149,7 +149,7 @@ describe("OfferReconciliationService — trades", () => {
     expect(mocks.notify).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 7, title: "Trade completed" }),
     );
-    expect(mocks.creditAvailable).not.toHaveBeenCalled();
+    expect(mocks.refundTradeFunds).not.toHaveBeenCalled();
   });
 
   it("fails the trade and refunds the buyer on a declined offer", async () => {
@@ -164,11 +164,11 @@ describe("OfferReconciliationService — trades", () => {
 
     expect(action).toBe("failed");
     expect(mocks.markTradeCompleted).not.toHaveBeenCalled();
-    expect(mocks.creditAvailable).toHaveBeenCalledWith(
+    expect(mocks.refundTradeFunds).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: 7,
         amount: 10.8,
-        kind: "hold_release",
+        tradeId: 42,
         referenceId: "trade-steam-fail-refund-42",
       }),
     );
@@ -193,7 +193,7 @@ describe("OfferReconciliationService — trades", () => {
     const action = await offerReconciliationService.reconcileTradeOffer(42);
 
     expect(action).toBe("failed");
-    expect(mocks.creditAvailable).not.toHaveBeenCalled();
+    expect(mocks.refundTradeFunds).not.toHaveBeenCalled();
     expect(mocks.notify).not.toHaveBeenCalled();
   });
 
@@ -209,7 +209,7 @@ describe("OfferReconciliationService — trades", () => {
 
     expect(action).toBe("escrow_extended");
     expect(mocks.markTradeCompleted).not.toHaveBeenCalled();
-    expect(mocks.creditAvailable).not.toHaveBeenCalled();
+    expect(mocks.refundTradeFunds).not.toHaveBeenCalled();
     expect(mocks.notify).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 7, title: "Trade in escrow" }),
     );
@@ -236,7 +236,7 @@ describe("OfferReconciliationService — trades", () => {
       "unknown",
     );
     expect(mocks.markTradeCompleted).not.toHaveBeenCalled();
-    expect(mocks.creditAvailable).not.toHaveBeenCalled();
+    expect(mocks.refundTradeFunds).not.toHaveBeenCalled();
   });
 
   it("skips simulated offers and throws when verification is not configured", async () => {
@@ -309,7 +309,7 @@ describe("OfferReconciliationService — withdrawals", () => {
     mocks.findManyWithdrawals.mockReset();
     mocks.transaction.mockReset();
     mocks.updateReturning.length = 0;
-    mocks.creditAvailable.mockReset().mockResolvedValue(undefined);
+    mocks.refundTradeFunds.mockReset().mockResolvedValue(undefined);
     mocks.notify.mockReset().mockResolvedValue(undefined);
     mocks.getOffer.mockReset();
     mocks.clientAvailable = true;

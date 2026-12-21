@@ -283,12 +283,13 @@ export class OfferReconciliationService {
     if (!winner) return;
 
     try {
-      await walletService.creditAvailable({
+      // Hold-based trades release the hold back to available; legacy trades
+      // (pre-hold direct debits) get a plain credit — handled inside.
+      await walletService.refundTradeFunds({
         userId: trade.buyerId,
         amount: parseFloat(trade.totalPrice),
-        kind: "hold_release",
-        referenceId: `trade-steam-fail-refund-${trade.id}`,
         tradeId: trade.id,
+        referenceId: `trade-steam-fail-refund-${trade.id}`,
         metadata: `Steam offer ${snapshot.stateName ?? "terminated"} — buyer refund`,
       });
     } catch (err) {

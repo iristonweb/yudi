@@ -7,6 +7,7 @@ import { NotFoundError, ValidationError } from "../../core/errors.js";
 import { makeContainsLikePattern } from "../../modules/items/search.js";
 import { weaponCategoryFromHashName } from "../../modules/items/market-hash.js";
 import { requireAuth } from "../../middleware/auth.js";
+import { platformAccountService } from "../../modules/wallet/platform-account.service.js";
 import { steamCatalogSyncService } from "../../modules/catalog/steam-catalog-sync.service.js";
 import { defaultRateLimit, strictRateLimit } from "../../middleware/rate-limit.js";
 
@@ -25,6 +26,7 @@ function normalizeCategoryValue(value: string): string {
 function mapItemRow(
   item: typeof itemsTable.$inferSelect,
   catalogByHash: ReadonlyMap<string, typeof skinCatalogTable.$inferSelect>,
+  platformUserId: number,
 ): {
   id: number;
   ownerId: number;
@@ -44,6 +46,7 @@ function mapItemRow(
   weaponCategory: string;
   previewBotTotal: number;
   previewP2pTotal: number;
+  sellerType: "bot" | "user";
 } {
   const baseRaw = item.marketBasePrice ?? item.listedPrice;
   const catalog = catalogByHash.get(item.marketHashName);
@@ -86,10 +89,14 @@ function mapItemRow(
       catalog?.weaponCategory ?? weaponCategoryFromHashName(item.marketHashName),
     previewBotTotal: bot.finalPrice,
     previewP2pTotal: p2p.finalPrice,
+    sellerType: item.ownerId === platformUserId ? "bot" : "user",
   };
 }
 
 async function mapRowsWithCatalog(rows: Array<typeof itemsTable.$inferSelect>) {
+  // Items owned by the SYSTEM account sell via the instant BOT lane
+  // (Iteration B liquidity pool); everything else is a user P2P listing.
+  const platformUserId = await platformAccountService.getPlatformUserId();
   const names = Array.from(new Set(rows.map((row) => row.marketHashName)));
   const catalogRows =
     names.length === 0
@@ -99,7 +106,7 @@ async function mapRowsWithCatalog(rows: Array<typeof itemsTable.$inferSelect>) {
           limit: names.length,
         });
   const catalogByHash = new Map(catalogRows.map((entry) => [entry.marketHashName, entry]));
-  return rows.map((row) => mapItemRow(row, catalogByHash));
+  return rows.map((row) => mapItemRow(row, catalogByHash, platformUserId));
 }
 
 router.get("/", defaultRateLimit, async (req, res, next) => {

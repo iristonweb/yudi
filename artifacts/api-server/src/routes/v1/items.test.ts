@@ -52,6 +52,12 @@ vi.mock("../../modules/catalog/steam-catalog-sync.service.js", () => ({
   },
 }));
 
+vi.mock("../../modules/wallet/platform-account.service.js", () => ({
+  platformAccountService: {
+    getPlatformUserId: vi.fn().mockResolvedValue(999),
+  },
+}));
+
 import router from "./items.js";
 
 const baseRow = {
@@ -130,13 +136,19 @@ describe("GET /v1/items", () => {
     mocks.findManyMock.mockResolvedValue([
       { ...baseRow, marketHashName: "★ Karambit | Fade", marketBasePrice: "100.00" },
       { ...baseRow, id: 2, marketHashName: "AK-47 | Slate", marketBasePrice: "10.00" },
+      // Platform-owned (pool) item — sellerType must flag the BOT lane.
+      { ...baseRow, id: 3, ownerId: 999, marketHashName: "★ Bayonet | Doppler", marketBasePrice: "200.00" },
     ]);
 
     const response = await request("/api/v1/items?category=Knife");
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({
-      total: 1,
-      items: [{ marketHashName: "★ Karambit | Fade", weaponCategory: "Knife" }],
+      total: 2,
+      items: [
+        // price_asc: 100 before 200; platform-owned item flags the BOT lane.
+        { marketHashName: "★ Karambit | Fade", weaponCategory: "Knife", sellerType: "user" },
+        { marketHashName: "★ Bayonet | Doppler", sellerType: "bot" },
+      ],
     });
   });
 

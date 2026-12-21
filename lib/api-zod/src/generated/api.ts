@@ -471,6 +471,11 @@ export const ListMarketplaceItemsResponse = zod.object({
       weaponCategory: zod.string(),
       previewBotTotal: zod.number(),
       previewP2pTotal: zod.number(),
+      sellerType: zod
+        .enum(["bot", "user"])
+        .describe(
+          "BOT items fulfill instantly from the platform liquidity pool; user items trade on the P2P lane",
+        ),
     }),
   ),
   total: zod.number(),
@@ -551,6 +556,11 @@ export const GetMarketplaceItemByIdResponse = zod.object({
   weaponCategory: zod.string(),
   previewBotTotal: zod.number(),
   previewP2pTotal: zod.number(),
+  sellerType: zod
+    .enum(["bot", "user"])
+    .describe(
+      "BOT items fulfill instantly from the platform liquidity pool; user items trade on the P2P lane",
+    ),
 });
 
 /**
@@ -577,6 +587,11 @@ export const ListMySellerListingsResponse = zod.object({
       weaponCategory: zod.string(),
       previewBotTotal: zod.number(),
       previewP2pTotal: zod.number(),
+      sellerType: zod
+        .enum(["bot", "user"])
+        .describe(
+          "BOT items fulfill instantly from the platform liquidity pool; user items trade on the P2P lane",
+        ),
     }),
   ),
   summary: zod.object({
@@ -625,6 +640,11 @@ export const UpdateSellerListingResponse = zod.object({
   weaponCategory: zod.string(),
   previewBotTotal: zod.number(),
   previewP2pTotal: zod.number(),
+  sellerType: zod
+    .enum(["bot", "user"])
+    .describe(
+      "BOT items fulfill instantly from the platform liquidity pool; user items trade on the P2P lane",
+    ),
 });
 
 /**
@@ -653,6 +673,11 @@ export const DelistSellerListingResponse = zod.object({
   weaponCategory: zod.string(),
   previewBotTotal: zod.number(),
   previewP2pTotal: zod.number(),
+  sellerType: zod
+    .enum(["bot", "user"])
+    .describe(
+      "BOT items fulfill instantly from the platform liquidity pool; user items trade on the P2P lane",
+    ),
 });
 
 /**

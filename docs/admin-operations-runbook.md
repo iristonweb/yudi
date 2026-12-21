@@ -271,6 +271,42 @@ mismatches (409 `BOT_LANE_REQUIRES_POOL_ITEM` / `P2P_LANE_REQUIRES_USER_ITEM`).
   timeout rate, dead letters per lane). A rising bot-lane `timeoutRate` means
   pool delivery SLA is slipping — check the executor queue (procedures 1 and 2).
 
+## 12) Steam Inventory Sync Troubleshooting ("my skins do not show up")
+
+User inventory sync (`GET /api/v1/inventory/{steamId}` → home page
+"Sync Steam Inventory" / «Синхронизировать») pulls the user's public CS2
+inventory from steamcommunity.com into `items` and shows it in the
+«Мой инвентарь Steam» section on the home page. Two-layer strategy: legacy
+`/profiles/{id}/inventory/json/730/2/` first (Steam blocks anonymous
+server-side calls to the modern `/inventory/{id}/730/2` endpoint with
+401/403), modern endpoint as fallback, browser-like headers, one 429 retry
+honoring Retry-After.
+
+Symptom → diagnosis table:
+
+| User sees | API error code | Cause | Fix |
+| --- | --- | --- | --- |
+| "Steam inventory is private…" + RU hint | `STEAM_INVENTORY_PRIVATE` (403) | Profile/inventory visibility is Private in Steam | User opens Steam → Settings → Privacy → Inventory: **Public**, presses Sync again. No server action needed. |
+| "Steam is rate limiting…" | `STEAM_INVENTORY_RATE_LIMITED` (503) | Steam throttled the server IP (datacenter IPs are limited fast) | Wait ~60 s, retry. If it persists in prod, set `STEAM_INVENTORY_BASE_URL` (below). |
+| Empty inventory section, no error | — (trusted sync, 0 items) | No CS2 items in the inventory, or items are not marketable | Verify in the Steam client; `diagnostics.skippedMissingMarketHash` shows filtered items. |
+| Generic "Steam inventory endpoint is unavailable" | `STEAM_INVENTORY_FETCH_FAILED` (502) | Steam 5xx/timeout or payload changed | Check logs `Steam inventory sync failed` with `steamSyncErrorDetails`. |
+
+Operational notes:
+
+- Response `diagnostics.endpoint` tells which layer answered
+  (`legacy` or `paginated`) — the fastest signal that a Steam change landed.
+- Sync results are cached 60 s per Steam ID; `?refresh=true` bypasses it.
+- `POST /api/v1/inventory/bots/sync` (BOT pool seeding) uses the same pipeline,
+  so the same table applies to missing BOT stock.
+
+Datacenter-IP blocking (Vercel/AWS): Steam may keep answering 403/429/empty
+responses even for public inventories when called from cloud IPs. Deploy a
+tiny reverse proxy on a residential IP that forwards to
+`https://steamcommunity.com` and set `STEAM_INVENTORY_BASE_URL=https://<relay>`
+in the API environment — no code change required. Before wiring it up verify
+with `curl -H "User-Agent: Mozilla/5.0" "$BASE/profiles/<steamId>/inventory/json/730/2/?l=english"`
+returning `{"success":true,"rgInventory":{…}}`.
+
 ## Before/After Checklists
 
 ## Before high-impact admin action

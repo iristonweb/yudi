@@ -2,6 +2,7 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import {
   executionJobsTable,
+  itemsTable,
   kycReviewsTable,
   notificationsTable,
   payoutRequestsTable,
@@ -24,6 +25,7 @@ import { offerReconciliationService } from "../../modules/steam/offer-reconcilia
 import { isValidSteamOfferId } from "../../modules/steam/steam-offer-client.js";
 import { riskEngineService } from "../../modules/risk/risk-engine.service.js";
 import { steamCatalogSyncService } from "../../modules/catalog/steam-catalog-sync.service.js";
+import { platformAccountService } from "../../modules/wallet/platform-account.service.js";
 
 const router = Router();
 
@@ -378,28 +380,172 @@ router.post("/support/:ticketId/assign", async (req, res, next) => {
   }
 });
 
+/**
+ * Iteration B part 2 — platform liquidity pool (BOT lane inventory).
+ * Items owned by the SYSTEM account are the dedicated pool the BOT lane
+ * fulfills from (the trade router rejects lane/ownership mismatches).
+ * `add` moves an item into the pool; `retire` takes it off the market
+ * (stays platform-owned, status `withdrawn`); re-adding is possible later.
+ */
+router.get("/bot-pool", async (_req, res, next) => {
+  try {
+    const platformUserId = await platformAccountService.getPlatformUserId();
+    const rows = await db.query.itemsTable.findMany({
+      where: eq(itemsTable.ownerId, platformUserId),
+      orderBy: [desc(itemsTable.updatedAt)],
+      limit: 500,
+    });
+    res.json({
+      items: rows.map((item) => ({
+        id: item.id,
+        marketHashName: item.marketHashName,
+        iconUrl: item.iconUrl,
+        condition: item.condition,
+        float: item.float ? parseFloat(item.float) : null,
+        status: item.status,
+        marketBasePrice: item.marketBasePrice
+          ? parseFloat(item.marketBasePrice)
+          : null,
+        updatedAt: item.updatedAt.toISOString(),
+      })),
+      summary: {
+        total: rows.length,
+        available: rows.filter((item) => item.status === "available").length,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/bot-pool/:itemId/add", async (req, res, next) => {
+  try {
+    const itemId = parseInt(String(req.params.itemId), 10);
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      throw new ValidationError("itemId must be a positive integer");
+    }
+    const item = await db.query.itemsTable.findFirst({
+      where: eq(itemsTable.id, itemId),
+    });
+    if (!item) throw new NotFoundError("Item", itemId);
+    if (item.status === "reserved" || item.status === "in_trade" || item.status === "sold") {
+      throw new ConflictError(
+        `Item is ${item.status} and cannot be moved to the platform pool`,
+      );
+    }
+    const platformUserId = await platformAccountService.getPlatformUserId();
+    if (item.ownerId === platformUserId && item.status === "available") {
+      throw new ConflictError("Item is already in the platform liquidity pool");
+    }
+    const [updated] = await db
+      .update(itemsTable)
+      .set({
+        ownerId: platformUserId,
+        status: "available",
+        listedPrice: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(itemsTable.id, itemId))
+      .returning();
+    res.json({
+      item: {
+        id: updated!.id,
+        ownerId: updated!.ownerId,
+        status: updated!.status,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/bot-pool/:itemId/retire", async (req, res, next) => {
+  try {
+    const itemId = parseInt(String(req.params.itemId), 10);
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      throw new ValidationError("itemId must be a positive integer");
+    }
+    const platformUserId = await platformAccountService.getPlatformUserId();
+    const [updated] = await db
+      .update(itemsTable)
+      .set({ status: "withdrawn", updatedAt: new Date() })
+      .where(
+        and(
+          eq(itemsTable.id, itemId),
+          eq(itemsTable.ownerId, platformUserId),
+          eq(itemsTable.status, "available"),
+        ),
+      )
+      .returning();
+    if (!updated) throw new NotFoundError("Item", itemId);
+    res.json({
+      item: { id: updated.id, ownerId: updated.ownerId, status: updated.status },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get("/dashboard", async (_req, res, next) => {
   try {
-    const [openRisk, queuedPayouts, openTickets, queuedJobs] = await Promise.all([
-      db.query.riskFlagsTable.findMany({ where: eq(riskFlagsTable.status, "open"), limit: 1000 }),
-      db.query.payoutRequestsTable.findMany({
-        where: and(eq(payoutRequestsTable.status, "queued")),
-        limit: 1000,
-      }),
-      db.query.supportTicketsTable.findMany({
-        where: eq(supportTicketsTable.status, "open"),
-        limit: 1000,
-      }),
-      db.query.executionJobsTable.findMany({
-        where: eq(executionJobsTable.status, "queued"),
-        limit: 1000,
-      }),
-    ]);
+    const [openRisk, queuedPayouts, openTickets, queuedJobs, laneTrades, deadLetterJobs] =
+      await Promise.all([
+        db.query.riskFlagsTable.findMany({ where: eq(riskFlagsTable.status, "open"), limit: 1000 }),
+        db.query.payoutRequestsTable.findMany({
+          where: and(eq(payoutRequestsTable.status, "queued")),
+          limit: 1000,
+        }),
+        db.query.supportTicketsTable.findMany({
+          where: eq(supportTicketsTable.status, "open"),
+          limit: 1000,
+        }),
+        db.query.executionJobsTable.findMany({
+          where: eq(executionJobsTable.status, "queued"),
+          limit: 1000,
+        }),
+        // Lane health (Iteration B): aggregate trades per lane. The windowed
+        // fetch keeps the query relational/mockable; at current scale it
+        // covers the whole table — revisit with SQL group-by when volume
+        // grows (roadmap Iteration C).
+        db.query.tradesTable.findMany({
+          columns: { id: true, tradeType: true, status: true },
+          limit: 5000,
+        }),
+        db.query.executionJobsTable.findMany({
+          where: eq(executionJobsTable.status, "dead_letter"),
+          columns: { tradeId: true },
+          limit: 1000,
+        }),
+      ]);
+
+    const tradeTypeById = new Map(laneTrades.map((t) => [t.id, t.tradeType]));
+    const laneHealth = (["bot", "p2p"] as const).map((lane) => {
+      const trades = laneTrades.filter((t) => t.tradeType === lane);
+      const total = trades.length;
+      const completed = trades.filter((t) => t.status === "completed").length;
+      const expired = trades.filter((t) => t.status === "expired").length;
+      const failed = trades.filter((t) => t.status === "failed").length;
+      const deadLetter = deadLetterJobs.filter(
+        (job) => job.tradeId != null && tradeTypeById.get(job.tradeId) === lane,
+      ).length;
+      return {
+        lane,
+        total,
+        completed,
+        expired,
+        failed,
+        deadLetter,
+        fillRate: total > 0 ? Number((completed / total).toFixed(4)) : null,
+        timeoutRate: total > 0 ? Number((expired / total).toFixed(4)) : null,
+      };
+    });
+
     res.json({
       openRiskFlags: openRisk.length,
       queuedPayouts: queuedPayouts.length,
       openSupportTickets: openTickets.length,
       queuedExecutionJobs: queuedJobs.length,
+      laneHealth,
     });
   } catch (err) {
     next(err);

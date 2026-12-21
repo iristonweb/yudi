@@ -29,14 +29,42 @@ vi.mock("../../lib/logger.js", () => ({
 
 import { steamInventorySyncService } from "./steam-inventory-sync.service.js";
 
+/** Legacy `/profiles/{id}/inventory/json/730/2/` payload, as Steam serves it. */
+const legacyPayload = {
+  success: true,
+  total_inventory_count: 2,
+  rgInventory: {
+    "111": { id: "111", classid: "c1", instanceid: "i1", amount: "1", pos: 1 },
+    "222": { id: "222", classid: "c2", instanceid: "i2", amount: "1", pos: 2 },
+  },
+  rgDescriptions: {
+    c1_i1: {
+      classid: "c1",
+      instanceid: "i1",
+      market_hash_name: "AK-47 | Slate (Field-Tested)",
+      icon_url: "icon-ak",
+      tags: [{ category: "Rarity", name: "Classified" }],
+    },
+    c2_i2: {
+      classid: "c2",
+      instanceid: "i2",
+      market_hash_name: "StatTrak™ AWP | Asiimov (Field-Tested)",
+      icon_url: "icon-awp",
+    },
+  },
+  rgCurrency: [],
+};
+
 describe("SteamInventorySyncService.syncUserInventory", () => {
   const originalFetch = globalThis.fetch;
   const updateSets: Array<Record<string, unknown>> = [];
   const insertValues: Array<Record<string, unknown>> = [];
+  const fetchUrls: string[] = [];
 
   beforeEach(() => {
     updateSets.length = 0;
     insertValues.length = 0;
+    fetchUrls.length = 0;
     mocks.findMany.mockReset();
     mocks.transaction.mockReset();
     mocks.loggerInfo.mockReset();
@@ -66,6 +94,129 @@ describe("SteamInventorySyncService.syncUserInventory", () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+  });
+
+  /** fetch mock that records every requested URL, like undici does. */
+  function mockFetchOnce(handler: (url: string, call: number) => unknown): void {
+    let call = 0;
+    globalThis.fetch = vi.fn(async (input: unknown) => {
+      call += 1;
+      const url = String((input as { toString(): string }).toString());
+      fetchUrls.push(url);
+      return handler(url, call);
+    }) as unknown as typeof fetch;
+  }
+
+  it("uses the legacy profile endpoint first and normalizes rgInventory/rgDescriptions", async () => {
+    mocks.findMany.mockResolvedValue([]);
+
+    mockFetchOnce(() => ({
+      status: 200,
+      json: async () => structuredClone(legacyPayload),
+    }));
+
+    const result = await steamInventorySyncService.syncUserInventory({
+      steamId: "steam-legacy-ok",
+      userId: 55,
+      refresh: "true",
+    });
+
+    expect(fetchUrls).toHaveLength(1);
+    expect(fetchUrls[0]).toContain("/profiles/steam-legacy-ok/inventory/json/730/2");
+    expect(result.totalCount).toBe(2);
+    expect(result.diagnostics?.endpoint).toBe("legacy");
+
+    const ak = result.items.find((i) => i.marketHashName.includes("AK-47"));
+    expect(ak).toMatchObject({
+      assetId: "111",
+      steamItemId: "c1",
+      condition: "field_tested",
+      rarity: "Classified",
+      isStatTrak: false,
+    });
+    const awp = result.items.find((i) => i.marketHashName.includes("AWP"));
+    expect(awp).toMatchObject({ assetId: "222", isStatTrak: true });
+    expect(awp?.iconUrl).toContain("community.cloudflare.steamstatic.com");
+
+    expect(insertValues).toHaveLength(2);
+    expect(insertValues[0]).toMatchObject({
+      ownerId: 55,
+      assetId: "111",
+      status: "available",
+    });
+  });
+
+  it("throws STEAM_INVENTORY_PRIVATE when Steam reports a private profile", async () => {
+    mockFetchOnce(() => ({
+      status: 200,
+      json: async () => ({ success: false, Error: "This profile is private." }),
+    }));
+
+    await expect(
+      steamInventorySyncService.syncUserInventory({
+        steamId: "steam-private",
+        userId: 77,
+        refresh: "true",
+      }),
+    ).rejects.toMatchObject({ code: "STEAM_INVENTORY_PRIVATE" });
+
+    expect(fetchUrls).toHaveLength(1);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.findMany).not.toHaveBeenCalled();
+  });
+
+  it("throws STEAM_INVENTORY_PRIVATE when both endpoints are denied (401/403)", async () => {
+    mockFetchOnce(() => ({ status: 403, headers: { get: () => null } }));
+
+    await expect(
+      steamInventorySyncService.syncUserInventory({
+        steamId: "steam-both-denied",
+        userId: 78,
+        refresh: "true",
+      }),
+    ).rejects.toMatchObject({ code: "STEAM_INVENTORY_PRIVATE" });
+
+    // one legacy attempt + one paginated attempt, both refused
+    expect(fetchUrls).toHaveLength(2);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("retries a rate-limited legacy request once and succeeds", async () => {
+    mocks.findMany.mockResolvedValue([]);
+
+    mockFetchOnce((_url, call) =>
+      call === 1
+        ? { status: 429, headers: { get: () => "0" } }
+        : { status: 200, json: async () => structuredClone(legacyPayload) },
+    );
+
+    const result = await steamInventorySyncService.syncUserInventory({
+      steamId: "steam-429-then-ok",
+      userId: 79,
+      refresh: "true",
+    });
+
+    expect(result.diagnostics?.endpoint).toBe("legacy");
+    expect(result.totalCount).toBe(2);
+    // both calls hit the legacy endpoint (retry, not fallback)
+    expect(fetchUrls).toHaveLength(2);
+    expect(fetchUrls.every((u) => u.includes("/profiles/"))).toBe(true);
+  });
+
+  it("throws STEAM_INVENTORY_RATE_LIMITED when Steam keeps answering 429", async () => {
+    mockFetchOnce(() => ({ status: 429, headers: { get: () => "0" } }));
+
+    await expect(
+      steamInventorySyncService.syncUserInventory({
+        steamId: "steam-429-forever",
+        userId: 80,
+        refresh: "true",
+      }),
+    ).rejects.toMatchObject({ code: "STEAM_INVENTORY_RATE_LIMITED" });
+
+    // legacy: 2 attempts (retry), paginated: 2 attempts (retry)
+    expect(fetchUrls).toHaveLength(4);
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
   it("withdraws stale available items on trusted sync", async () => {

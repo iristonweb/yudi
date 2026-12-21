@@ -39,6 +39,19 @@ const CATEGORY_OPTIONS = [
   "Other",
 ] as const;
 
+const WEAR_LABELS: Record<string, string> = {
+  factory_new: "Factory New",
+  minimal_wear: "Minimal Wear",
+  field_tested: "Field-Tested",
+  well_worn: "Well-Worn",
+  battle_scarred: "Battle-Scarred",
+};
+
+const INV_BADGE_CLASS =
+  "text-[10px] font-mono px-1.5 py-0.5 rounded border border-border bg-card text-muted-foreground";
+
+const INVENTORY_PREVIEW_LIMIT = 24;
+
 export default function Home() {
   const queryClient = useQueryClient();
   const { data: me } = useGetMe({
@@ -95,7 +108,11 @@ export default function Home() {
   );
 
   const { data, isLoading, isError, error } = useListMarketplaceItems(listParams);
-  useGetSteamInventory(me?.steamId ?? "");
+  const {
+    data: myInventory,
+    isError: inventorySyncFailed,
+    error: inventorySyncErrorData,
+  } = useGetSteamInventory(me?.steamId ?? "");
 
   const getSyncErrorMessage = (err: unknown): string => {
     if (err instanceof ApiError && err.data && typeof err.data === "object") {
@@ -261,6 +278,108 @@ export default function Home() {
             </div>
           ))}
         </div>
+
+        {me && (
+          <section className="space-y-4" data-testid="my-inventory-section">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <h2 className="font-bold tracking-tight text-xl">
+                Мой инвентарь Steam
+              </h2>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-mono text-muted-foreground">
+                  {myInventory
+                    ? `${myInventory.totalCount} предметов`
+                    : "синхронизация…"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void refreshInventory();
+                  }}
+                  disabled={syncInProgress}
+                  className="text-xs font-mono border border-primary/40 text-primary px-3 py-1.5 rounded hover:bg-primary/15 transition-colors disabled:opacity-50"
+                >
+                  {syncInProgress ? "Синхронизация…" : "Синхронизировать"}
+                </button>
+              </div>
+            </div>
+
+            {inventorySyncFailed && (
+              <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4 text-sm">
+                <p className="font-mono text-destructive">
+                  {getSyncErrorMessage(inventorySyncErrorData)}
+                </p>
+                <p className="text-xs font-mono text-muted-foreground mt-2">
+                  Если инвентарь закрыт: Steam → Настройки → Конфиденциальность
+                  → «Инвентарь: Публичный», затем нажмите «Синхронизировать»
+                  ещё раз.
+                </p>
+              </div>
+            )}
+
+            {!inventorySyncFailed && myInventory && myInventory.items.length === 0 && (
+              <div className="bg-card border border-border rounded-lg p-8 text-center">
+                <p className="text-muted-foreground font-mono text-sm">
+                  В инвентаре Steam не найдено предметов CS2. Убедитесь, что
+                  инвентарь публичный, и нажмите «Синхронизировать».
+                </p>
+              </div>
+            )}
+
+            {myInventory && myInventory.items.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                {myInventory.items
+                  .slice(0, INVENTORY_PREVIEW_LIMIT)
+                  .map((invItem) => (
+                    <div
+                      key={invItem.assetId}
+                      className="market-panel p-3 flex flex-col gap-2"
+                      title={invItem.marketHashName}
+                    >
+                      <div className="aspect-square rounded bg-card/60 flex items-center justify-center overflow-hidden">
+                        {invItem.iconUrl ? (
+                          <img
+                            src={invItem.iconUrl}
+                            alt={invItem.marketHashName}
+                            className="w-full h-full object-contain"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span className="text-2xl">🎁</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] font-mono leading-snug">
+                        {invItem.marketHashName}
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {invItem.isStatTrak && (
+                          <span className={INV_BADGE_CLASS}>ST™</span>
+                        )}
+                        {invItem.isSouvenir && (
+                          <span className={INV_BADGE_CLASS}>Souvenir</span>
+                        )}
+                        {invItem.condition && (
+                          <span className={INV_BADGE_CLASS}>
+                            {WEAR_LABELS[invItem.condition] ?? invItem.condition}
+                          </span>
+                        )}
+                        {invItem.rarity && (
+                          <span className={INV_BADGE_CLASS}>{invItem.rarity}</span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+
+            {myInventory && myInventory.items.length > INVENTORY_PREVIEW_LIMIT && (
+              <p className="text-xs font-mono text-muted-foreground">
+                Показаны первые {INVENTORY_PREVIEW_LIMIT} из{" "}
+                {myInventory.totalCount} предметов.
+              </p>
+            )}
+          </section>
+        )}
 
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row gap-3">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Layout from "@/components/layout";
+import { useI18n } from "@/lib/i18n";
 import { apiFetch } from "@/lib/http";
 
 /**
@@ -30,6 +31,7 @@ type LedgerResponse = {
 };
 
 export default function WalletPage() {
+  const { t } = useI18n();
   const [balance, setBalance] = useState<BalanceResponse | null>(null);
   const [ledger, setLedger] = useState<LedgerResponse["entries"]>([]);
   const [depositAmount, setDepositAmount] = useState("100");
@@ -120,7 +122,7 @@ export default function WalletPage() {
     <Layout>
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="hud-panel p-5">
-          <h1 className="text-2xl font-bold tracking-tight">Wallet & Payouts</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t("Wallet & Payouts")}</h1>
           <p className="text-xs font-mono text-muted-foreground mt-2">
             Ledger-backed balance, mock deposits, and payout requests.
           </p>
@@ -134,13 +136,13 @@ export default function WalletPage() {
 
         <div className="grid md:grid-cols-2 gap-4">
           <div className="market-panel p-4">
-            <p className="text-xs font-mono text-muted-foreground uppercase">Available</p>
+            <p className="text-xs font-mono text-muted-foreground uppercase">{t("Available")}</p>
             <p className="text-3xl font-bold mt-1">
               {loading ? "..." : `$${balance?.availableBalance.toFixed(2) ?? "0.00"}`}
             </p>
           </div>
           <div className="market-panel p-4">
-            <p className="text-xs font-mono text-muted-foreground uppercase">On Hold</p>
+            <p className="text-xs font-mono text-muted-foreground uppercase">{t("On Hold")}</p>
             <p className="text-3xl font-bold mt-1">
               {loading ? "..." : `$${balance?.holdBalance.toFixed(2) ?? "0.00"}`}
             </p>
@@ -149,7 +151,7 @@ export default function WalletPage() {
 
         <div className="grid md:grid-cols-2 gap-4">
           <div className="market-panel p-4 space-y-3">
-            <h2 className="font-semibold">Deposit (card/paypal/crypto)</h2>
+            <h2 className="font-semibold">{t("Deposit (card/paypal/crypto)")}</h2>
             {depositsEnabled ? (
               <>
                 <input
@@ -162,9 +164,9 @@ export default function WalletPage() {
                   onChange={(e) => setDepositMethod(e.target.value)}
                   className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
                 >
-                  <option value="card">card</option>
-                  <option value="paypal">paypal</option>
-                  <option value="crypto">crypto</option>
+                  <option value="card">{t("card")}</option>
+                  <option value="paypal">{t("paypal")}</option>
+                  <option value="crypto">{t("crypto")}</option>
                 </select>
                 <button
                   className="w-full bg-primary text-primary-foreground rounded py-2"
@@ -184,32 +186,32 @@ export default function WalletPage() {
             )}
           </div>
           <div className="market-panel p-4 space-y-3">
-            <h2 className="font-semibold">Request Payout</h2>
+            <h2 className="font-semibold">{t("Request Payout")}</h2>
             <input
               value={payoutAmount}
               onChange={(e) => setPayoutAmount(e.target.value)}
               className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
-              placeholder="Amount"
+              placeholder={t("Amount")}
             />
             <select
               value={payoutMethod}
               onChange={(e) => setPayoutMethod(e.target.value)}
               className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
             >
-              <option value="card">card</option>
-              <option value="crypto">crypto</option>
+              <option value="card">{t("card")}</option>
+              <option value="crypto">{t("crypto")}</option>
             </select>
             <input
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
               className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
-              placeholder="Destination"
+              placeholder={t("Destination")}
             />
             <input
               value={twoFactorCode}
               onChange={(e) => setTwoFactorCode(e.target.value)}
               className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
-              placeholder="2FA code (if enabled)"
+              placeholder={t("2FA code (if enabled)")}
             />
             <button className="w-full bg-primary text-primary-foreground rounded py-2" onClick={requestPayout}>
               Create Payout
@@ -218,7 +220,7 @@ export default function WalletPage() {
         </div>
 
         <div className="market-panel p-4">
-          <h2 className="font-semibold mb-3">Ledger History</h2>
+          <h2 className="font-semibold mb-3">{t("Ledger History")}</h2>
           <div className="space-y-2">
             {ledger.slice(0, 15).map((entry) => (
               <div key={entry.id} className="flex justify-between text-xs font-mono border-b border-border/50 pb-2">
@@ -228,7 +230,7 @@ export default function WalletPage() {
                 <span>${entry.amount.toFixed(2)}</span>
               </div>
             ))}
-            {ledger.length === 0 && <p className="text-xs text-muted-foreground">No entries yet.</p>}
+            {ledger.length === 0 && <p className="text-xs text-muted-foreground">{t("No entries yet.")}</p>}
           </div>
         </div>
       </div>

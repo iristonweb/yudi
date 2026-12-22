@@ -9,9 +9,11 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import Layout from "@/components/layout";
+import { useI18n } from "@/lib/i18n";
 import { QueryErrorState } from "@/components/query-state";
 
 export default function Pricing() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [marketHashName, setMarketHashName] = useState("AK-47 | Redline (Field-Tested)");
   const [tradeType, setTradeType] = useState<"bot" | "p2p">("bot");
@@ -64,7 +66,7 @@ export default function Pricing() {
           animate={{ opacity: 1, y: 0 }}
           className="hud-panel p-5 scanline-overlay"
         >
-          <h1 className="text-xl font-bold tracking-tight">Transparent Pricing Engine</h1>
+          <h1 className="text-xl font-bold tracking-tight">{t("Transparent Pricing Engine")}</h1>
           <p className="text-sm text-muted-foreground font-mono mt-1">
             Каждая цена рассчитывается по детерминированной формуле — без скрытых сборов
           </p>
@@ -72,7 +74,7 @@ export default function Pricing() {
 
         {/* Formula explanation */}
         <div className="hud-panel p-5 space-y-4">
-          <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Pricing Formula</h2>
+          <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">{t("Pricing Formula")}</h2>
           <div className="font-mono text-sm bg-background/50 rounded border border-border p-3">
             <span className="text-foreground">final_price</span>
             <span className="text-muted-foreground"> = </span>
@@ -87,31 +89,31 @@ export default function Pricing() {
               <p className="text-primary font-bold">⚡ Bot Trade</p>
               <div className="space-y-1 text-muted-foreground">
                 <div className="flex justify-between">
-                  <span>Liquidity fee</span><span className="text-yellow-400">3%</span>
+                  <span>{t("Liquidity fee")}</span><span className="text-yellow-400">3%</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Spread</span><span className="text-orange-400">5%</span>
+                  <span>{t("Spread")}</span><span className="text-orange-400">5%</span>
                 </div>
                 <div className="flex justify-between border-t border-border pt-1 text-foreground">
-                  <span>Итого наценка</span><span>~8%</span>
+                  <span>{t("Итого наценка")}</span><span>~8%</span>
                 </div>
               </div>
-              <p className="text-muted-foreground">Мгновенное исполнение</p>
+              <p className="text-muted-foreground">{t("Мгновенное исполнение")}</p>
             </div>
             <div className="bg-background/50 rounded border border-yellow-400/20 p-3 space-y-2">
               <p className="text-yellow-400 font-bold">🤝 P2P Trade</p>
               <div className="space-y-1 text-muted-foreground">
                 <div className="flex justify-between">
-                  <span>Liquidity fee</span><span className="text-yellow-400">1%</span>
+                  <span>{t("Liquidity fee")}</span><span className="text-yellow-400">1%</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Spread</span><span className="text-orange-400">2%</span>
+                  <span>{t("Spread")}</span><span className="text-orange-400">2%</span>
                 </div>
                 <div className="flex justify-between border-t border-border pt-1 text-foreground">
-                  <span>Итого наценка</span><span>~3%</span>
+                  <span>{t("Итого наценка")}</span><span>~3%</span>
                 </div>
               </div>
-              <p className="text-muted-foreground">До 60 мин ожидания</p>
+              <p className="text-muted-foreground">{t("До 60 мин ожидания")}</p>
             </div>
           </div>
         </div>
@@ -146,11 +148,11 @@ export default function Pricing() {
 
         {/* Calculator */}
         <div className="hud-panel p-5 space-y-4">
-          <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Калькулятор цены</h2>
+          <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">{t("Калькулятор цены")}</h2>
 
           <div className="space-y-3">
             <div>
-              <label className="text-xs font-mono text-muted-foreground">Название скина</label>
+              <label className="text-xs font-mono text-muted-foreground">{t("Название скина")}</label>
               <input
                 type="text"
                 value={marketHashName}
@@ -162,7 +164,7 @@ export default function Pricing() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-mono text-muted-foreground">Base Price ($)</label>
+                <label className="text-xs font-mono text-muted-foreground">{t("Base Price ($)")}</label>
                 <input
                   type="number"
                   value={basePrice}
@@ -174,7 +176,7 @@ export default function Pricing() {
                 />
               </div>
               <div>
-                <label className="text-xs font-mono text-muted-foreground">Trade Type</label>
+                <label className="text-xs font-mono text-muted-foreground">{t("Trade Type")}</label>
                 <div className="flex gap-2 mt-1">
                   {(["bot", "p2p"] as const).map((t) => (
                     <button
@@ -213,7 +215,7 @@ export default function Pricing() {
           {result && (
             <div className="bg-background/50 rounded border border-border p-4 space-y-2 font-mono text-sm animate-in fade-in">
               <div className="flex justify-between text-muted-foreground">
-                <span>Market base</span>
+                <span>{t("Market base")}</span>
                 <span className="text-blue-400">${result.marketBasePrice.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
@@ -225,7 +227,7 @@ export default function Pricing() {
                 <span className="text-orange-400">+${result.spread.toFixed(2)}</span>
               </div>
               <div className="border-t border-border pt-2 flex justify-between font-bold">
-                <span>Final price</span>
+                <span>{t("Final price")}</span>
                 <span className="text-primary text-lg">${result.finalPrice.toFixed(2)}</span>
               </div>
               <p className="text-xs text-muted-foreground">

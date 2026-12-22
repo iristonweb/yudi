@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useParams, Link } from "wouter";
 import { useGetMarketplaceItemById } from "@workspace/api-client-react";
 import Layout from "@/components/layout";
+import { useI18n } from "@/lib/i18n";
 import BuyTradeDialog from "@/components/buy-trade-dialog";
 import { Button } from "@/components/ui/button";
 import { splitMarketHashName } from "@/lib/market-hash";
@@ -24,6 +25,7 @@ function conditionLabel(c: string | null | undefined): string {
 }
 
 export default function ItemDetail() {
+  const { t } = useI18n();
   const params = useParams<{ itemId: string }>();
   const itemId = parseInt(params.itemId ?? "0", 10);
   const { data: item, isLoading, error } = useGetMarketplaceItemById(itemId);
@@ -61,7 +63,7 @@ export default function ItemDetail() {
     return (
       <Layout>
         <div className="max-w-2xl mx-auto text-center py-16">
-          <p className="text-muted-foreground font-mono">Предмет не найден.</p>
+          <p className="text-muted-foreground font-mono">{t("Предмет не найден.")}</p>
           <Link href="/">
             <Button variant="link" className="mt-4 font-mono text-primary">
               На маркетплейс
@@ -102,7 +104,7 @@ export default function ItemDetail() {
                   className="relative z-10 max-h-80 object-contain drop-shadow-[0_16px_34px_rgba(0,0,0,0.6)]"
                 />
               ) : (
-                <span className="text-muted-foreground font-mono text-sm">No image</span>
+                <span className="text-muted-foreground font-mono text-sm">{t("No image")}</span>
               )}
             </div>
             <div className="p-6 border-t border-border/80">
@@ -113,7 +115,7 @@ export default function ItemDetail() {
               {item.float != null && (
                 <div className="mt-4">
                   <div className="flex justify-between text-xs font-mono text-muted-foreground">
-                    <span>Float Value</span>
+                    <span>{t("Float Value")}</span>
                     <span>{item.float.toFixed(6)}</span>
                   </div>
                   <div className="mt-1 h-1.5 bg-border rounded-full overflow-hidden">
@@ -149,7 +151,7 @@ export default function ItemDetail() {
               <div className="rounded-lg border border-border/80 bg-card/60 p-3 text-xs font-mono text-muted-foreground space-y-1">
                 <p>Category: {item.weaponCategory}</p>
                 <p>Status: {item.status}</p>
-                <p>Source: Steam inventory sync</p>
+                <p>{t("Source: Steam inventory sync")}</p>
               </div>
               <Button className="w-full font-mono" onClick={() => setBuyOpen(true)}>
                 Buy
@@ -161,9 +163,9 @@ export default function ItemDetail() {
                 Trust Layer
               </p>
               <ul className="text-xs font-mono text-muted-foreground space-y-1.5">
-                <li>— Deterministic BOT/P2P pricing with transparent formula</li>
-                <li>— Steam-authenticated ownership checks</li>
-                <li>— SLA-backed trade operations</li>
+                <li>{t("— Deterministic BOT/P2P pricing with transparent formula")}</li>
+                <li>{t("— Steam-authenticated ownership checks")}</li>
+                <li>{t("— SLA-backed trade operations")}</li>
               </ul>
             </div>
           </div>

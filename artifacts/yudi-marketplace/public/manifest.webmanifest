@@ -1,0 +1,58 @@
+{
+  "id": "/",
+  "name": "YUDI ARENA — торговля скинами CS2",
+  "short_name": "YUDI ARENA",
+  "description": "High-velocity CS2 skin trading: маркетплейс, трейды, кошелёк и синхронизация Steam-инвентаря.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050a16",
+  "theme_color": "#050a16",
+  "categories": ["shopping", "games", "finance"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Трейды",
+      "short_name": "Трейды",
+      "description": "Активные и завершённые сделки",
+      "url": "/trades",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Кошелёк",
+      "short_name": "Кошелёк",
+      "description": "Баланс и история операций",
+      "url": "/wallet",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Кабинет",
+      "short_name": "Кабинет",
+      "description": "Профиль и Steam-инвентарь",
+      "url": "/cabinet",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

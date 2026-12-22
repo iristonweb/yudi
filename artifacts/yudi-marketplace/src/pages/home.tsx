@@ -355,7 +355,7 @@ export default function Home() {
             </div>
           )}
 
-          <div className="relative p-8 md:p-12 max-w-4xl min-h-[360px] xl:min-h-[440px] flex flex-col justify-center">
+          <div className="relative p-8 md:p-12 max-w-4xl min-h-[360px] xl:min-h-[440px] xl:max-w-[calc(100%-456px)] flex flex-col justify-center">
             <p className="text-xs font-mono text-primary uppercase tracking-[0.32em] mb-3">
               YUDI LIVE TRADE ARENA
             </p>

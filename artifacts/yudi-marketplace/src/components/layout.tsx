@@ -262,7 +262,7 @@ export default function Layout({ children }: LayoutProps) {
                       />
                     ) : (
                       <span className="w-8 h-8 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center text-xs font-mono text-primary shrink-0">
-                        {user.displayName.slice(0, 2).toUpperCase()}
+                        {(user.displayName ?? "??").slice(0, 2).toUpperCase()}
                       </span>
                     )}
                     <div className="min-w-0 flex-1">
@@ -380,7 +380,7 @@ export default function Layout({ children }: LayoutProps) {
             </div>
           </header>
 
-          <main className="flex-1 container mx-auto px-4 py-8 relative z-10 reveal-rise">
+          <main className="flex-1 container mx-auto px-4 py-8 relative z-10 reveal-rise min-w-0">
             {children}
           </main>
 

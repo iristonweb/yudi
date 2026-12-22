@@ -54,7 +54,7 @@ export default function MarketplaceItemCard({
     <motion.div
       whileHover={{ y: -4, rotateX: 2, rotateY: -2 }}
       transition={{ duration: 0.2 }}
-      className="market-card group rounded-2xl border border-border/80 overflow-hidden scanline-overlay"
+      className="market-card group rounded-2xl border border-border/80 overflow-hidden scanline-overlay min-w-0"
       data-testid={`item-card-${item.id}`}
     >
       <Link href={`/items/${item.id}`}>

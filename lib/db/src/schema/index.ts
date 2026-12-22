@@ -12,5 +12,6 @@ export * from "./risk_flags.js";
 export * from "./kyc_reviews.js";
 export * from "./support_tickets.js";
 export * from "./notifications.js";
+export * from "./reviews.js";
 export * from "./skin_catalog.js";
 export * from "./auth_challenges.js";

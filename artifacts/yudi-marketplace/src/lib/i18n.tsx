@@ -83,7 +83,7 @@ const EN_DICT: Record<string, string> = {
   "Цена на карточке:": "Card price:",
   "Обе": "Both",
   "Все типы": "All types",
-  "Лотов маркетплейса": "Marketplace listings",
+  "Лоты маркетплейса": "Marketplace listings",
   "{shown} из {total}": "{shown} of {total}",
   "Не удалось загрузить каталог. Проверьте API и базу данных.":
     "Failed to load the catalog. Check the API and the database.",

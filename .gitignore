@@ -1,4 +1,4 @@
-# See https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
+# See https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files for more information about ignoring files.
 
 # compiled output
 dist
@@ -53,3 +53,7 @@ Thumbs.db
 # Local caches
 .cache/
 .local/
+
+# Generated PWA icons — rendered at build time by vite (scripts/pwa-icons.ts)
+artifacts/yudi-marketplace/public/icons/*.png
+

@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
+import { yudiPwaIcons } from "./scripts/pwa-icons";
 
 /** Default dev/preview port — avoid 5173 (often used by other local Vite apps). */
 const DEFAULT_PORT = "5174";
@@ -19,7 +20,13 @@ const apiProxyTarget = process.env.API_PROXY_TARGET ?? process.env.VITE_API_BASE
 
 export default defineConfig({
   base: basePath,
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    // PWA icons are generated at build time (public/icons/) — the repository
+    // intentionally carries no binary icon assets.
+    yudiPwaIcons(path.resolve(import.meta.dirname, "public", "icons")),
+  ],
   resolve: {
     conditions: ["workspace", "import", "module", "browser", "default"],
     alias: {

@@ -52,52 +52,52 @@ export default function MarketplaceItemCard({
 
   return (
     <motion.div
-      whileHover={{ y: -4, rotateX: 2, rotateY: -2 }}
+      whileHover={{ y: -3, rotateX: 1.5, rotateY: -1.5 }}
       transition={{ duration: 0.2 }}
-      className="market-card group rounded-2xl border border-border/80 overflow-hidden scanline-overlay min-w-0"
+      className="market-card group rounded-xl border border-border/80 overflow-hidden scanline-overlay min-w-0"
       data-testid={`item-card-${item.id}`}
     >
       <Link href={`/items/${item.id}`}>
-        <div className="relative aspect-[4/3] flex items-center justify-center p-6 cursor-pointer overflow-hidden">
+        <div className="relative aspect-square flex items-center justify-center p-3 cursor-pointer overflow-hidden">
           <div className="absolute inset-0 market-card-glow opacity-60 group-hover:opacity-100 transition-opacity" />
           <div className="absolute inset-0 bg-gradient-to-t from-background/40 via-transparent to-primary/10 opacity-70" />
           <img
             src={imageSrc}
             alt={img ? item.marketHashName : `${item.marketHashName} placeholder`}
-            className="relative z-10 w-44 h-44 object-contain group-hover:scale-110 transition-transform duration-300 drop-shadow-[0_10px_30px_rgba(0,0,0,0.5)] float-tilt"
+            className="relative z-10 w-24 h-24 sm:w-28 sm:h-28 object-contain group-hover:scale-110 transition-transform duration-300 drop-shadow-[0_8px_24px_rgba(0,0,0,0.5)] float-tilt"
             onError={() => {
               if (!img) return;
               setImageIndex((prev) => prev + 1);
             }}
           />
-          <div className="absolute top-3 left-3">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground bg-background/70 px-2 py-1 rounded-md border border-border/60">
+          <div className="absolute top-2 left-2">
+            <span className="text-[9px] font-mono uppercase tracking-wider text-muted-foreground bg-background/70 px-1.5 py-0.5 rounded-md border border-border/60">
               {item.weaponCategory}
             </span>
           </div>
-          <div className="absolute top-3 right-3 flex gap-1.5">
-            <span className="text-[11px] font-mono px-2 py-1 rounded-md border text-primary bg-primary/10 border-primary/30">
+          <div className="absolute top-2 right-2 flex flex-col items-end gap-1">
+            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-md border text-primary bg-primary/10 border-primary/30">
               BOT ${priceBot.toFixed(2)}
             </span>
-            <span className="text-[11px] font-mono px-2 py-1 rounded-md border text-amber-300 bg-amber-500/10 border-amber-500/30">
+            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-md border text-amber-300 bg-amber-500/10 border-amber-500/30">
               P2P ${priceP2p.toFixed(2)}
             </span>
           </div>
         </div>
       </Link>
-      <div className="p-4 border-t border-border/70 space-y-2">
+      <div className="p-3 border-t border-border/70 space-y-1.5">
         <div>
-          <p className="font-semibold text-sm leading-tight">{title}</p>
-          <p className="text-xs text-muted-foreground font-mono">
+          <p className="font-semibold text-[13px] leading-tight truncate">{title}</p>
+          <p className="text-[11px] text-muted-foreground font-mono truncate">
             {[subtitle, wear].filter(Boolean).join(" · ")}
           </p>
         </div>
-          <div className="flex items-center justify-between pt-1 gap-2">
-            <div className="font-mono font-bold text-primary text-sm">
+        <div className="flex items-center justify-between pt-0.5 gap-2">
+          <div className="font-mono font-bold text-primary text-sm">
             {tradeDisplay === "all" ? (
               <span>
                 ${priceBot.toFixed(2)}{" "}
-                <span className="text-amber-300 text-xs font-normal">
+                <span className="text-amber-300 text-[11px] font-normal">
                   / ${priceP2p.toFixed(2)} P2P
                 </span>
               </span>
@@ -107,7 +107,7 @@ export default function MarketplaceItemCard({
           </div>
           <button
             type="button"
-              className="text-xs font-mono bg-primary/15 text-primary px-3 py-1.5 rounded-md border border-primary/25 hover:bg-primary hover:text-primary-foreground transition-colors shrink-0 cta-glow"
+            className="text-[11px] font-mono bg-primary/15 text-primary px-2.5 py-1 rounded-md border border-primary/25 hover:bg-primary hover:text-primary-foreground transition-colors shrink-0 cta-glow"
             onClick={() => onBuy(item)}
           >
             Buy

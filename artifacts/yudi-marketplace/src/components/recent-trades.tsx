@@ -7,6 +7,7 @@ import {
   formatWearShort,
   useRecentTrades,
 } from "@/hooks/use-market-data";
+import { useI18n } from "@/lib/i18n";
 
 const TRADES_BADGE_CLASS =
   "text-[10px] font-mono px-1.5 py-0.5 rounded border border-border bg-card text-muted-foreground";
@@ -16,6 +17,7 @@ const TRADES_BADGE_CLASS =
  * auto-refreshed every 30 s via the shared recent-trades query.
  */
 export default function RecentTradesSection() {
+  const { t } = useI18n();
   const { data, isError } = useRecentTrades();
   const trades = useMemo(() => data?.trades ?? [], [data]);
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -51,7 +53,9 @@ export default function RecentTradesSection() {
     <section className="space-y-4" data-testid="recent-trades-section">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
-          <h2 className="font-bold tracking-tight text-xl">Последние сделки</h2>
+          <h2 className="font-bold tracking-tight text-xl">
+            {t("Последние сделки")}
+          </h2>
           {trades.length > 0 && (
             <span className="flex items-center gap-1.5 text-[11px] font-mono text-primary border border-primary/30 bg-primary/10 rounded-full px-2.5 py-1 status-pulse">
               <Radio className="h-3 w-3" />
@@ -62,12 +66,13 @@ export default function RecentTradesSection() {
         <div className="flex items-center gap-2">
           {data?.stats && (
             <span className="text-xs font-mono text-muted-foreground mr-2">
-              сделок за 24 ч: <span className="text-foreground">{data.stats.trades24h}</span>
+              {t("сделок за 24 ч:")}{" "}
+              <span className="text-foreground">{data.stats.trades24h}</span>
             </span>
           )}
           <button
             type="button"
-            aria-label="Прокрутить влево"
+            aria-label={t("Прокрутить влево")}
             onClick={() => scrollBy(-1)}
             disabled={!canScrollLeft}
             className="h-8 w-8 rounded border border-border flex items-center justify-center text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors disabled:opacity-30 disabled:hover:text-muted-foreground disabled:hover:border-border"
@@ -76,7 +81,7 @@ export default function RecentTradesSection() {
           </button>
           <button
             type="button"
-            aria-label="Прокрутить вправо"
+            aria-label={t("Прокрутить вправо")}
             onClick={() => scrollBy(1)}
             disabled={!canScrollRight}
             className="h-8 w-8 rounded border border-border flex items-center justify-center text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors disabled:opacity-30 disabled:hover:text-muted-foreground disabled:hover:border-border"
@@ -88,12 +93,12 @@ export default function RecentTradesSection() {
 
       {isError ? (
         <div className="hud-panel p-5 text-sm font-mono text-muted-foreground">
-          Лента сделок временно недоступна — обновите страницу позже.
+          {t("Лента сделок временно недоступна — обновите страницу позже.")}
         </div>
       ) : trades.length === 0 ? (
         <div className="hud-panel p-6 text-center">
           <p className="font-mono text-sm text-muted-foreground">
-            Сделки скоро появятся — купите первый скин и откройте ленту.
+            {t("Сделки скоро появятся — купите первый скин и откройте ленту.")}
           </p>
         </div>
       ) : (
@@ -146,7 +151,7 @@ export default function RecentTradesSection() {
                   {formatPriceUsd(trade.totalPrice)}
                 </p>
                 <p className="text-[10px] font-mono text-muted-foreground whitespace-nowrap">
-                  {formatRelativeTime(trade.completedAt)}
+                  {formatRelativeTime(trade.completedAt, t)}
                 </p>
               </div>
             </motion.article>

@@ -4,14 +4,9 @@ import { motion } from "framer-motion";
 import { ArrowLeftRight, Percent, ShieldCheck, Zap } from "lucide-react";
 import Layout from "@/components/layout";
 import {
-  ApiError,
-  getSteamInventory,
-  getGetSteamInventoryQueryKey,
   getGetMeQueryKey,
-  getListMarketplaceItemsQueryKey,
   ListMarketplaceItemsSort,
   useGetMe,
-  useGetSteamInventory,
   useListMarketplaceItems,
   type MarketplaceItem,
 } from "@workspace/api-client-react";
@@ -19,20 +14,15 @@ import BuyTradeDialog from "@/components/buy-trade-dialog";
 import MarketplaceItemCard from "@/components/marketplace-item-card";
 import RecentTradesSection from "@/components/recent-trades";
 import ReviewsSection from "@/components/reviews-section";
-import {
-  formatPriceUsd,
-  pluralRu,
-  useRecentTrades,
-} from "@/hooks/use-market-data";
+import { formatPriceUsd, useRecentTrades } from "@/hooks/use-market-data";
 import { hasStoredAuthToken } from "@/lib/auth";
-import { toast } from "@/hooks/use-toast";
-import { useQueryClient } from "@tanstack/react-query";
+import { useI18n } from "@/lib/i18n";
 
 const CS2_HERO =
   "https://cdn.cloudflare.steamstatic.com/steam/apps/730/library_hero.jpg";
 
-/** Rotating word after «Торгуй» in the hero typewriter. */
-const HERO_WORDS = ["быстрее.", "точнее.", "выгоднее."] as const;
+/** RU source words for the hero typewriter; EN forms come from the dict. */
+const HERO_WORDS_RU = ["быстрее.", "точнее.", "выгоднее."] as const;
 
 const HERO_USP = [
   {
@@ -123,62 +113,8 @@ const CATEGORY_OPTIONS = [
   "Other",
 ] as const;
 
-const WEAR_LABELS: Record<string, string> = {
-  factory_new: "Factory New",
-  minimal_wear: "Minimal Wear",
-  field_tested: "Field-Tested",
-  well_worn: "Well-Worn",
-  battle_scarred: "Battle-Scarred",
-};
-
-const INV_BADGE_CLASS =
-  "text-[10px] font-mono px-1.5 py-0.5 rounded border border-border bg-card text-muted-foreground";
-
-const INVENTORY_PREVIEW_LIMIT = 24;
-
-/** Данные старше этого порога считаются «последним синком», а не свежими. */
-const STALE_INVENTORY_MS = 120_000;
-
-const getSyncErrorCode = (err: unknown): string | null => {
-  if (err instanceof ApiError && err.data && typeof err.data === "object") {
-    const code = (err.data as { code?: unknown }).code;
-    if (typeof code === "string" && code.trim()) return code;
-  }
-  return null;
-};
-
-const getSyncErrorMessage = (err: unknown): string => {
-  if (getSyncErrorCode(err) === "STEAM_INVENTORY_RATE_LIMITED") {
-    return "Steam ограничивает частоту запросов с сервера. Повторите синхронизацию через минуту.";
-  }
-  if (err instanceof ApiError && err.data && typeof err.data === "object") {
-    const maybeError = (err.data as { error?: unknown }).error;
-    if (typeof maybeError === "string" && maybeError.trim()) {
-      return maybeError;
-    }
-  }
-  return err instanceof Error ? err.message : "Синхронизация не удалась";
-};
-
-const formatSyncTime = (iso: string): string => {
-  const ts = Date.parse(iso);
-  if (!Number.isFinite(ts)) return "неизвестно, когда";
-  const minutes = Math.floor((Date.now() - ts) / 60_000);
-  if (minutes < 1) return "только что";
-  if (minutes < 60) return `${minutes} мин назад`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} ч назад`;
-  return `${Math.floor(hours / 24)} дн назад`;
-};
-
-const isStaleInventory = (cachedAt: string | null | undefined): boolean => {
-  if (!cachedAt) return false;
-  const ts = Date.parse(cachedAt);
-  return Number.isFinite(ts) && Date.now() - ts > STALE_INVENTORY_MS;
-};
-
 export default function Home() {
-  const queryClient = useQueryClient();
+  const { t } = useI18n();
   const { data: me } = useGetMe({
     query: {
       queryKey: getGetMeQueryKey(),
@@ -194,11 +130,14 @@ export default function Home() {
     ListMarketplaceItemsSort.price_asc,
   );
   const [buyItem, setBuyItem] = useState<MarketplaceItem | null>(null);
-  const [syncInProgress, setSyncInProgress] = useState(false);
   const [priceMin, setPriceMin] = useState("");
 
   // Hero: rotating typewriter word + top-priced real listings + live trades stats.
-  const typedWord = useTypewriter(HERO_WORDS);
+  const heroWords = useMemo(
+    () => HERO_WORDS_RU.map((word) => t(word)),
+    [t],
+  );
+  const typedWord = useTypewriter(heroWords);
   const { data: tradesData } = useRecentTrades();
   const { data: featuredData } = useListMarketplaceItems({
     limit: 6,
@@ -247,49 +186,6 @@ export default function Home() {
   );
 
   const { data, isLoading, isError, error } = useListMarketplaceItems(listParams);
-  const {
-    data: myInventory,
-    isError: inventorySyncFailed,
-    error: inventorySyncErrorData,
-  } = useGetSteamInventory(me?.steamId ?? "");
-
-  const refreshInventory = async () => {
-    if (!me?.steamId || syncInProgress) return;
-    setSyncInProgress(true);
-    try {
-      const synced = await queryClient.fetchQuery({
-        queryKey: getGetSteamInventoryQueryKey(me.steamId, { refresh: true }),
-        queryFn: () => getSteamInventory(me.steamId, { refresh: true }),
-        staleTime: 0,
-      });
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: getGetSteamInventoryQueryKey(me.steamId),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: getListMarketplaceItemsQueryKey(),
-        }),
-      ]);
-      const servedStale =
-        synced.cached && isStaleInventory(synced.cachedAt ?? undefined);
-      toast({
-        title: servedStale
-          ? "Показан последний успешный синк"
-          : "Инвентарь Steam синхронизирован",
-        description: servedStale
-          ? "Steam ограничивает частоту запросов с сервера. Повторите синхронизацию через минуту."
-          : `Загружено предметов: ${synced.totalCount}. Объявления на маркетплейсе обновлены.`,
-      });
-    } catch (err) {
-      toast({
-        title: "Не удалось синхронизировать инвентарь",
-        description: getSyncErrorMessage(err),
-        variant: "destructive",
-      });
-    } finally {
-      setSyncInProgress(false);
-    }
-  };
 
   const items = data?.items ?? [];
   const totalListingsLabel = isLoading ? "..." : data ? String(data.total) : "—";
@@ -360,33 +256,29 @@ export default function Home() {
               YUDI LIVE TRADE ARENA
             </p>
             <h1 className="text-4xl md:text-6xl font-bold tracking-tight mb-4 leading-tight">
-              Торгуй <span className="gradient-text yudi-cursor">{typedWord}</span>
+              {t("Торгуй")} <span className="gradient-text yudi-cursor">{typedWord}</span>
             </h1>
             <p className="text-muted-foreground font-mono text-sm md:text-base max-w-2xl">
-              CS2-маркетплейс с двумя путями исполнения — BOT и P2P.
-              Синхронизируй инвентарь Steam и выставляй свои скины за минуты.
+              {t(
+                "CS2-маркетплейс с двумя путями исполнения — BOT и P2P. Синхронизируй инвентарь Steam и выставляй свои скины за минуты.",
+              )}
             </p>
             <div className="flex flex-wrap gap-3 mt-7">
               <Link href="/pricing">
                 <button className="text-sm font-mono bg-primary text-primary-foreground px-4 py-2 rounded-md cta-glow">
-                  Открыть ценовую матрицу
+                  {t("Открыть ценовую матрицу")}
                 </button>
               </Link>
               {me ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    void refreshInventory();
-                  }}
-                  disabled={syncInProgress}
-                  className="text-sm font-mono border border-primary/40 text-primary px-4 py-2 rounded-md hover:bg-primary/15 transition-colors"
-                >
-                  {syncInProgress ? "Синхронизация…" : "Синхронизировать инвентарь"}
-                </button>
+                <Link href="/inventory">
+                  <button className="text-sm font-mono border border-primary/40 text-primary px-4 py-2 rounded-md hover:bg-primary/15 transition-colors">
+                    {t("Открыть инвентарь")}
+                  </button>
+                </Link>
               ) : (
                 <Link href="/auth">
                   <button className="text-sm font-mono border border-border text-muted-foreground px-4 py-2 rounded-md hover:text-foreground hover:border-primary/50 transition-colors">
-                    Подключить Steam
+                    {t("Подключить Steam")}
                   </button>
                 </Link>
               )}
@@ -430,9 +322,9 @@ export default function Home() {
                 <Icon className="h-5 w-5 text-primary" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-bold">{title}</p>
+                <p className="text-sm font-bold">{t(title)}</p>
                 <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                  {desc}
+                  {t(desc)}
                 </p>
               </div>
             </motion.div>
@@ -442,19 +334,19 @@ export default function Home() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[
             {
-              label: "Лотов в каталоге",
+              label: t("Лотов в каталоге"),
               value: totalListingsLabel,
-              note: "Доступно сейчас на маркетплейсе",
+              note: t("Доступно сейчас на маркетплейсе"),
             },
             {
-              label: "Пути исполнения",
+              label: t("Пути исполнения"),
               value: "BOT + P2P",
-              note: "Мгновенно или дешевле — выбирай сам",
+              note: t("Мгновенно или дешевле — выбирай сам"),
             },
             {
-              label: "SLA ответа",
-              value: "30 мин",
-              note: "Компенсация при просрочке — автоматом",
+              label: t("SLA ответа"),
+              value: t("30 мин"),
+              note: t("Компенсация при просрочке — автоматом"),
             },
           ].map((card, idx) => (
             <motion.div
@@ -477,12 +369,12 @@ export default function Home() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
             {
-              label: "Сделок за 24 ч",
+              label: t("Сделок за 24 ч"),
               value: tradesData ? String(tradesData.stats.trades24h) : "…",
             },
-            { label: "Лотов на странице", value: visibleListingsLabel },
-            { label: "Комиссия бота (макс)", value: "~8%" },
-            { label: "Комиссия P2P (макс)", value: "~3%" },
+            { label: t("Лотов на странице"), value: visibleListingsLabel },
+            { label: t("Комиссия бота (макс)"), value: "~8%" },
+            { label: t("Комиссия P2P (макс)"), value: "~3%" },
           ].map(({ label, value }) => (
             <div key={label} className="market-panel p-4 reveal-rise">
               <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
@@ -493,152 +385,13 @@ export default function Home() {
           ))}
         </div>
 
-        {me && (
-          <section className="space-y-4" data-testid="my-inventory-section">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <h2 className="font-bold tracking-tight text-xl">
-                Мой инвентарь Steam
-              </h2>
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-mono text-muted-foreground">
-                  {myInventory
-                    ? `${myInventory.totalCount} ${pluralRu(
-                        myInventory.totalCount,
-                        "предмет",
-                        "предмета",
-                        "предметов",
-                      )}`
-                    : "синхронизация…"}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void refreshInventory();
-                  }}
-                  disabled={syncInProgress}
-                  className="text-xs font-mono border border-primary/40 text-primary px-3 py-1.5 rounded hover:bg-primary/15 transition-colors disabled:opacity-50"
-                >
-                  {syncInProgress ? "Синхронизация…" : "Синхронизировать"}
-                </button>
-              </div>
-            </div>
-
-            {inventorySyncFailed && !myInventory && (
-              <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4 text-sm">
-                <p className="font-mono text-destructive">
-                  {getSyncErrorMessage(inventorySyncErrorData)}
-                </p>
-                <p className="text-xs font-mono text-muted-foreground mt-2">
-                  {getSyncErrorCode(inventorySyncErrorData) ===
-                  "STEAM_INVENTORY_PRIVATE"
-                    ? "Если инвентарь закрыт: Steam → Настройки → Конфиденциальность → «Инвентарь: Публичный», затем нажмите «Синхронизировать» ещё раз."
-                    : getSyncErrorCode(inventorySyncErrorData) ===
-                      "STEAM_INVENTORY_RATE_LIMITED"
-                      ? "Подождите около минуты и нажмите «Синхронизировать» ещё раз — загрузится свежая версия."
-                      : "Проверьте, что инвентарь Steam публичный, и нажмите «Синхронизировать» ещё раз."}
-                </p>
-              </div>
-            )}
-
-            {inventorySyncFailed && myInventory && (
-              <div className="bg-primary/10 border border-primary/30 rounded-lg p-4 text-sm">
-                <p className="font-mono text-primary">
-                  {getSyncErrorMessage(inventorySyncErrorData)}
-                </p>
-                <p className="text-xs font-mono text-muted-foreground mt-2">
-                  Показаны предметы последнего успешного синка
-                  {myInventory.cachedAt
-                    ? ` (${formatSyncTime(myInventory.cachedAt)})`
-                    : ""}
-                  . Подождите около минуты и синхронизируйте ещё раз.
-                </p>
-              </div>
-            )}
-
-            {isStaleInventory(myInventory?.cachedAt) &&
-              !inventorySyncFailed &&
-              myInventory &&
-              myInventory.items.length > 0 && (
-                <p className="text-xs font-mono text-muted-foreground">
-                  Данные последнего успешного синка
-                  {myInventory.cachedAt
-                    ? ` — ${formatSyncTime(myInventory.cachedAt)}`
-                    : ""}
-                  .
-                </p>
-              )}
-
-            {!inventorySyncFailed && myInventory && myInventory.items.length === 0 && (
-              <div className="bg-card border border-border rounded-lg p-8 text-center">
-                <p className="text-muted-foreground font-mono text-sm">
-                  В инвентаре Steam не найдено предметов CS2. Убедитесь, что
-                  инвентарь публичный, и нажмите «Синхронизировать».
-                </p>
-              </div>
-            )}
-
-            {myInventory && myInventory.items.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                {myInventory.items
-                  .slice(0, INVENTORY_PREVIEW_LIMIT)
-                  .map((invItem) => (
-                    <div
-                      key={invItem.assetId}
-                      className="market-panel p-3 flex flex-col gap-2"
-                      title={invItem.marketHashName}
-                    >
-                      <div className="aspect-square rounded bg-card/60 flex items-center justify-center overflow-hidden">
-                        {invItem.iconUrl ? (
-                          <img
-                            src={invItem.iconUrl}
-                            alt={invItem.marketHashName}
-                            className="w-full h-full object-contain"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <span className="text-2xl">🎁</span>
-                        )}
-                      </div>
-                      <p className="text-[11px] font-mono leading-snug">
-                        {invItem.marketHashName}
-                      </p>
-                      <div className="flex flex-wrap gap-1">
-                        {invItem.isStatTrak && (
-                          <span className={INV_BADGE_CLASS}>ST™</span>
-                        )}
-                        {invItem.isSouvenir && (
-                          <span className={INV_BADGE_CLASS}>Souvenir</span>
-                        )}
-                        {invItem.condition && (
-                          <span className={INV_BADGE_CLASS}>
-                            {WEAR_LABELS[invItem.condition] ?? invItem.condition}
-                          </span>
-                        )}
-                        {invItem.rarity && (
-                          <span className={INV_BADGE_CLASS}>{invItem.rarity}</span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            )}
-
-            {myInventory && myInventory.items.length > INVENTORY_PREVIEW_LIMIT && (
-              <p className="text-xs font-mono text-muted-foreground">
-                Показаны первые {INVENTORY_PREVIEW_LIMIT} из{" "}
-                {myInventory.totalCount} предметов.
-              </p>
-            )}
-          </section>
-        )}
-
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row gap-3">
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Поиск скинов..."
+              placeholder={t("Поиск скинов...")}
               className="flex-1 bg-card border border-border rounded px-3 py-2 text-sm font-mono focus:outline-none focus:border-primary"
               data-testid="search-input"
             />
@@ -651,7 +404,7 @@ export default function Home() {
             >
               {SORT_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {t(o.label)}
                 </option>
               ))}
             </select>
@@ -660,13 +413,13 @@ export default function Home() {
             <input
               value={priceMin}
               onChange={(e) => setPriceMin(e.target.value)}
-              placeholder="Мин. цена"
+              placeholder={t("Мин. цена")}
               className="bg-card border border-border rounded px-3 py-2 text-sm font-mono"
             />
             <input
               value={priceMax}
               onChange={(e) => setPriceMax(e.target.value)}
-              placeholder="Макс. цена"
+              placeholder={t("Макс. цена")}
               className="bg-card border border-border rounded px-3 py-2 text-sm font-mono"
             />
             <select
@@ -674,7 +427,7 @@ export default function Home() {
               onChange={(e) => setWearFilter(e.target.value)}
               className="bg-card border border-border rounded px-3 py-2 text-sm font-mono text-muted-foreground"
             >
-              <option value="">Износ: любой</option>
+              <option value="">{t("Износ: любой")}</option>
               <option value="factory_new">Factory New</option>
               <option value="minimal_wear">Minimal Wear</option>
               <option value="field_tested">Field-Tested</option>
@@ -684,42 +437,42 @@ export default function Home() {
             <input
               value={rarityFilter}
               onChange={(e) => setRarityFilter(e.target.value)}
-              placeholder="Редкость"
+              placeholder={t("Редкость")}
               className="bg-card border border-border rounded px-3 py-2 text-sm font-mono"
             />
           </div>
 
           <div className="flex flex-wrap gap-2 items-center">
             <span className="text-xs font-mono text-muted-foreground w-full sm:w-auto">
-              Цена на карточке:
+              {t("Цена на карточке:")}
             </span>
-            {(["all", "bot", "p2p"] as const).map((t) => (
+            {(["all", "bot", "p2p"] as const).map((mode) => (
               <button
-                key={t}
+                key={mode}
                 type="button"
-                onClick={() => setTradeDisplay(t)}
+                onClick={() => setTradeDisplay(mode)}
                 className={`text-xs font-mono px-3 py-1.5 rounded border transition-colors ${
-                  tradeDisplay === t
+                  tradeDisplay === mode
                     ? "bg-primary text-primary-foreground border-primary"
                     : "bg-card text-muted-foreground border-border hover:border-primary/50"
                 }`}
               >
-                {t === "all" ? "Обе" : t.toUpperCase()}
+                {mode === "all" ? t("Обе") : mode.toUpperCase()}
               </button>
             ))}
             <div className="w-px bg-border mx-1 hidden sm:block h-6" />
-            {CATEGORY_OPTIONS.map((t) => (
+            {CATEGORY_OPTIONS.map((cat) => (
               <button
-                key={t}
+                key={cat}
                 type="button"
-                onClick={() => setTypeFilter(t)}
+                onClick={() => setTypeFilter(cat)}
                 className={`text-xs font-mono px-3 py-1.5 rounded border transition-colors ${
-                  typeFilter === t
+                  typeFilter === cat
                     ? "bg-primary/20 text-primary border-primary/30"
                     : "bg-card text-muted-foreground border-border hover:border-primary/50"
                 }`}
               >
-                {t === "all" ? "Все типы" : t}
+                {cat === "all" ? t("Все типы") : cat}
               </button>
             ))}
           </div>
@@ -727,18 +480,25 @@ export default function Home() {
 
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-bold tracking-tight text-xl">Marketplace Listings</h2>
+            <h2 className="font-bold tracking-tight text-xl">
+              {t("Лоты маркетплейса")}
+            </h2>
             <span className="text-xs font-mono text-muted-foreground">
-              {data ? `${items.length} из ${data.total}` : "…"}
+              {data
+                ? t("{shown} из {total}", {
+                    shown: items.length,
+                    total: data.total,
+                  })
+                : "…"}
             </span>
           </div>
 
           {isLoading && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => (
                 <div
                   key={i}
-                  className="h-72 bg-card border border-border rounded-lg animate-pulse"
+                  className="h-44 sm:h-52 bg-card border border-border rounded-xl animate-pulse"
                 />
               ))}
             </div>
@@ -747,7 +507,7 @@ export default function Home() {
           {isError && (
             <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-6 text-center">
               <p className="text-sm font-mono text-destructive">
-                Не удалось загрузить каталог. Проверьте API и базу данных.
+                {t("Не удалось загрузить каталог. Проверьте API и базу данных.")}
               </p>
               <p className="text-xs font-mono text-muted-foreground mt-2">
                 {(error as Error)?.message ?? ""}
@@ -758,14 +518,15 @@ export default function Home() {
           {!isLoading && !isError && items.length === 0 && (
             <div className="bg-card border border-border rounded-lg p-12 text-center">
               <p className="text-muted-foreground font-mono text-sm">
-                В публичном каталоге пока нет подходящих листингов. Проверьте фильтры
-                или обновите данные инвентаря/листингов продавцов.
+                {t(
+                  "В публичном каталоге пока нет подходящих листингов. Проверьте фильтры или обновите данные инвентаря/листингов продавцов.",
+                )}
               </p>
             </div>
           )}
 
           {!isLoading && !isError && items.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
               {items.map((item) => (
                 <MarketplaceItemCard
                   key={item.id}
@@ -785,25 +546,33 @@ export default function Home() {
         <div className="market-panel overflow-hidden scanline-overlay">
           <div className="relative h-24 overflow-hidden bg-gradient-to-r from-primary/20 via-primary/5 to-amber-400/10">
             <div className="absolute inset-0 flex items-center px-6">
-              <h2 className="font-bold tracking-tight text-lg">Как проходит сделка в YUDI</h2>
+              <h2 className="font-bold tracking-tight text-lg">
+                {t("Как проходит сделка в YUDI")}
+              </h2>
             </div>
           </div>
           <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 text-sm font-mono">
             {[
               {
                 step: "01",
-                title: "Подключи Steam",
-                desc: "Безопасный OpenID-вход и мгновенное сопоставление инвентаря с ареной.",
+                title: t("Подключи Steam"),
+                desc: t(
+                  "Безопасный OpenID-вход и мгновенное сопоставление инвентаря с ареной.",
+                ),
               },
               {
                 step: "02",
-                title: "Выбери путь",
-                desc: "BOT для мгновенного исполнения, P2P — для более низкой наценки.",
+                title: t("Выбери путь"),
+                desc: t(
+                  "BOT для мгновенного исполнения, P2P — для более низкой наценки.",
+                ),
               },
               {
                 step: "03",
-                title: "SLA-щит",
-                desc: "Таймированные окна исполнения с автоматической компенсацией при нарушении.",
+                title: t("SLA-щит"),
+                desc: t(
+                  "Таймированные окна исполнения с автоматической компенсацией при нарушении.",
+                ),
               },
             ].map(({ step, title, desc }) => (
               <div key={step} className="space-y-2 reveal-rise">

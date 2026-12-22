@@ -10,6 +10,7 @@ import {
   type PlayerReview,
 } from "@/hooks/use-market-data";
 import { apiFetch } from "@/lib/http";
+import { currentLang, useI18n } from "@/lib/i18n";
 import { useToast } from "@/hooks/use-toast";
 import {
   Dialog,
@@ -75,11 +76,14 @@ function ReviewCard({ review, idx }: { review: PlayerReview; idx: number }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium truncate">{author.displayName}</p>
           <p className="text-[10px] font-mono text-muted-foreground">
-            {new Date(review.createdAt).toLocaleDateString("ru-RU", {
-              day: "2-digit",
-              month: "2-digit",
-              year: "numeric",
-            })}
+            {new Date(review.createdAt).toLocaleDateString(
+              currentLang() === "en" ? "en-US" : "ru-RU",
+              {
+                day: "2-digit",
+                month: "2-digit",
+                year: "numeric",
+              },
+            )}
           </p>
         </div>
         <Stars value={review.rating} />
@@ -97,6 +101,7 @@ function ReviewCard({ review, idx }: { review: PlayerReview; idx: number }) {
  * Hidden entirely until the reviews table is migrated (ready:false).
  */
 export default function ReviewsSection() {
+  const { t } = useI18n();
   const { data, isError } = useReviews();
   // Real auth state from /auth/me — hasStoredAuthToken() is always true
   // (HttpOnly cookie sessions), so it must not gate signed-in UI.
@@ -152,8 +157,8 @@ export default function ReviewsSection() {
       });
       await queryClient.invalidateQueries({ queryKey: getReviewsQueryKey() });
       toast({
-        title: "Спасибо за отзыв!",
-        description: "Он уже опубликован на странице маркетплейса.",
+        title: t("Спасибо за отзыв!"),
+        description: t("Он уже опубликован на странице маркетплейса."),
       });
       setDialogOpen(false);
     } catch (err) {
@@ -165,9 +170,9 @@ export default function ReviewsSection() {
           ? (err.data as { message: string }).message
           : err instanceof Error
             ? err.message
-            : "Не удалось сохранить отзыв";
+            : t("Не удалось сохранить отзыв");
       toast({
-        title: "Не удалось сохранить отзыв",
+        title: t("Не удалось сохранить отзыв"),
         description: message,
         variant: "destructive",
       });
@@ -186,19 +191,31 @@ export default function ReviewsSection() {
     <section className="space-y-5" data-testid="reviews-section">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="space-y-2">
-          <h2 className="font-bold tracking-tight text-xl">Отзывы игроков</h2>
+          <h2 className="font-bold tracking-tight text-xl">
+            {t("Отзывы игроков")}
+          </h2>
           {aggregate && aggregate.count > 0 && (
             <div className="flex items-center gap-3 flex-wrap">
               <span className="text-3xl font-bold gradient-text">
-                {aggregate.averageRating?.toLocaleString("ru-RU", {
-                  minimumFractionDigits: 1,
-                  maximumFractionDigits: 1,
-                })}
+                {aggregate.averageRating?.toLocaleString(
+                  currentLang() === "en" ? "en-US" : "ru-RU",
+                  {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  },
+                )}
               </span>
               <Stars value={Math.round(aggregate.averageRating ?? 0)} />
               <span className="text-xs font-mono text-muted-foreground">
-                {aggregate.count.toLocaleString("ru-RU")}{" "}
-                {pluralRu(aggregate.count, "отзыв", "отзыва", "отзывов")}
+                {aggregate.count.toLocaleString(
+                  currentLang() === "en" ? "en-US" : "ru-RU",
+                )}{" "}
+                {pluralRu(
+                  aggregate.count,
+                  t("отзыв"),
+                  t("отзыва"),
+                  t("отзывов"),
+                )}
               </span>
             </div>
           )}
@@ -212,7 +229,7 @@ export default function ReviewsSection() {
             className="inline-flex items-center gap-2 text-sm font-mono border border-primary/40 text-primary px-4 py-2 rounded-md hover:bg-primary/15 transition-colors cta-glow"
           >
             <MessageSquarePlus className="h-4 w-4" />
-            Оставить отзыв
+            {t("Оставить отзыв")}
           </button>
         )}
       </div>
@@ -220,7 +237,9 @@ export default function ReviewsSection() {
       {reviews.length === 0 ? (
         <div className="hud-panel p-6 text-center">
           <p className="font-mono text-sm text-muted-foreground">
-            Отзывов пока нет — станьте первым, кто расскажет о сделке в YUDI ARENA.
+            {t(
+              "Отзывов пока нет — станьте первым, кто расскажет о сделке в YUDI ARENA.",
+            )}
           </p>
         </div>
       ) : (
@@ -234,14 +253,14 @@ export default function ReviewsSection() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Ваш отзыв о YUDI ARENA</DialogTitle>
+            <DialogTitle>{t("Ваш отзыв о YUDI ARENA")}</DialogTitle>
             <DialogDescription>
-              Один отзыв на аккаунт — повторная отправка редактирует его.
+              {t("Один отзыв на аккаунт — повторная отправка редактирует его.")}
             </DialogDescription>
           </DialogHeader>
           {dialogLoading ? (
             <p className="py-6 text-center text-sm font-mono text-muted-foreground">
-              Загрузка…
+              {t("Загрузка…")}
             </p>
           ) : (
             <div className="space-y-4">
@@ -251,7 +270,7 @@ export default function ReviewsSection() {
                     <button
                       key={n}
                       type="button"
-                      aria-label={`Оценка ${n}`}
+                      aria-label={t("Оценка {n}", { n })}
                       onClick={() => setRating(n)}
                       className="p-1 transition-transform hover:scale-110"
                     >
@@ -266,13 +285,15 @@ export default function ReviewsSection() {
                   ))}
                 </div>
                 <span className="text-sm font-mono text-muted-foreground">
-                  {RATING_LABELS[rating]}
+                  {t(RATING_LABELS[rating])}
                 </span>
               </div>
               <Textarea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="Расскажите о сделке: скорость, цены, поддержка…"
+                placeholder={t(
+                  "Расскажите о сделке: скорость, цены, поддержка…",
+                )}
                 rows={4}
                 maxLength={REVIEW_MAX_LENGTH}
               />
@@ -287,7 +308,7 @@ export default function ReviewsSection() {
               onClick={() => setDialogOpen(false)}
               className="text-sm font-mono px-4 py-2 rounded-md border border-border text-muted-foreground hover:text-foreground transition-colors"
             >
-              Отмена
+              {t("Отмена")}
             </button>
             <button
               type="button"
@@ -301,7 +322,7 @@ export default function ReviewsSection() {
               }
               className="text-sm font-mono bg-primary text-primary-foreground px-4 py-2 rounded-md cta-glow disabled:opacity-50"
             >
-              {saving ? "Отправка…" : "Опубликовать"}
+              {saving ? t("Отправка…") : t("Опубликовать")}
             </button>
           </DialogFooter>
         </DialogContent>

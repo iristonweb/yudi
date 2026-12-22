@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS "reviews" (
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_reviews_user" ON "reviews" ("user_id");
 CREATE INDEX IF NOT EXISTS "idx_reviews_status_created" ON "reviews" ("status", "created_at");
 
+
 CREATE TYPE "kyc_status" AS ENUM ('none', 'pending', 'verified', 'rejected');
 
 CREATE TYPE "item_condition" AS ENUM (

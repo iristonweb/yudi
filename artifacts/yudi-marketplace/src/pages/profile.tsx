@@ -5,6 +5,7 @@ import {
   useUpdateUser,
 } from "@workspace/api-client-react";
 import Layout from "@/components/layout";
+import { useI18n } from "@/lib/i18n";
 import { hasStoredAuthToken } from "@/lib/auth";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
@@ -19,6 +20,7 @@ const KYC_COLORS: Record<string, string> = {
 };
 
 export default function Profile() {
+  const { t } = useI18n();
   const { data: user, isLoading, isError, error, refetch } = useGetMe({
     query: {
       queryKey: getGetMeQueryKey(),
@@ -181,7 +183,7 @@ export default function Profile() {
           animate={{ opacity: 1, y: 0 }}
           className="hud-panel p-5"
         >
-          <h1 className="text-2xl font-bold tracking-tight">Operator Profile</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t("Operator Profile")}</h1>
         </motion.div>
 
         <div className="market-panel p-6 space-y-5 scanline-overlay">

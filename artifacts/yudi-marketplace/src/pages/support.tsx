@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Layout from "@/components/layout";
+import { useI18n } from "@/lib/i18n";
 import { apiFetch } from "@/lib/http";
 
 type SupportTicket = {
@@ -18,6 +19,7 @@ type FaqItem = {
 };
 
 export default function SupportPage() {
+  const { t } = useI18n();
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [faq, setFaq] = useState<FaqItem[]>([]);
   const [subject, setSubject] = useState("");
@@ -66,7 +68,7 @@ export default function SupportPage() {
     <Layout>
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="hud-panel p-5">
-          <h1 className="text-2xl font-bold tracking-tight">Support Center</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t("Support Center")}</h1>
           <p className="text-xs font-mono text-muted-foreground mt-2">
             Create tickets, review status, and use FAQ quick answers.
           </p>
@@ -77,17 +79,17 @@ export default function SupportPage() {
           </div>
         )}
         <div className="market-panel p-4 space-y-3">
-          <h2 className="font-semibold">Create Ticket</h2>
+          <h2 className="font-semibold">{t("Create Ticket")}</h2>
           <input
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
-            placeholder="Subject"
+            placeholder={t("Subject")}
             className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
           />
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Describe your issue"
+            placeholder={t("Describe your issue")}
             className="w-full bg-background border border-border rounded px-3 py-2 text-sm min-h-28"
           />
           <select
@@ -95,10 +97,10 @@ export default function SupportPage() {
             onChange={(e) => setPriority(e.target.value)}
             className="w-full bg-background border border-border rounded px-3 py-2 text-sm"
           >
-            <option value="low">low</option>
-            <option value="normal">normal</option>
-            <option value="high">high</option>
-            <option value="urgent">urgent</option>
+            <option value="low">{t("low")}</option>
+            <option value="normal">{t("normal")}</option>
+            <option value="high">{t("high")}</option>
+            <option value="urgent">{t("urgent")}</option>
           </select>
           <button
             type="button"
@@ -110,9 +112,9 @@ export default function SupportPage() {
         </div>
         <div className="grid md:grid-cols-2 gap-4">
           <div className="market-panel p-4">
-            <h2 className="font-semibold mb-3">My Tickets</h2>
+            <h2 className="font-semibold mb-3">{t("My Tickets")}</h2>
             <div className="space-y-2">
-              {loading && <p className="text-xs font-mono text-muted-foreground">Loading...</p>}
+              {loading && <p className="text-xs font-mono text-muted-foreground">{t("Loading...")}</p>}
               {!loading &&
                 tickets.map((ticket) => (
                   <div key={ticket.id} className="border border-border/70 rounded p-3 text-xs font-mono">
@@ -123,12 +125,12 @@ export default function SupportPage() {
                   </div>
                 ))}
               {!loading && tickets.length === 0 && (
-                <p className="text-xs font-mono text-muted-foreground">No tickets yet.</p>
+                <p className="text-xs font-mono text-muted-foreground">{t("No tickets yet.")}</p>
               )}
             </div>
           </div>
           <div className="market-panel p-4">
-            <h2 className="font-semibold mb-3">FAQ</h2>
+            <h2 className="font-semibold mb-3">{t("FAQ")}</h2>
             <div className="space-y-2">
               {faq.map((item) => (
                 <div key={item.id} className="border border-border/70 rounded p-3 text-xs font-mono">
@@ -137,7 +139,7 @@ export default function SupportPage() {
                 </div>
               ))}
               {faq.length === 0 && (
-                <p className="text-xs font-mono text-muted-foreground">FAQ is empty.</p>
+                <p className="text-xs font-mono text-muted-foreground">{t("FAQ is empty.")}</p>
               )}
             </div>
           </div>

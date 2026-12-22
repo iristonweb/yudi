@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/http";
+import { currentLang, type Lang } from "@/lib/i18n";
 
 /** Public feed item of a completed trade (no user identity exposed). */
 export type RecentTrade = {
@@ -67,9 +68,18 @@ export function useReviews() {
   });
 }
 
-/** 7.15 → «7,15 $», 12 345.67 → «12 345,67 $» (ru-RU digits, lis-skins style). */
-export function formatPriceUsd(value: number | null | undefined): string {
+/** RU: 7,15 $ / 12 345,67 $ — EN: $7.15 / $12,345.67 (locale-aware digits). */
+export function formatPriceUsd(
+  value: number | null | undefined,
+  lang: Lang = currentLang(),
+): string {
   if (value == null || !Number.isFinite(value)) return "—";
+  if (lang === "en") {
+    return `$${value.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
   return `${value.toLocaleString("ru-RU", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -107,16 +117,28 @@ export function formatWearShort(condition: string | null | undefined): string {
   return WEAR_SHORT[condition] ?? condition.slice(0, 2).toUpperCase();
 }
 
-/** «только что», «5 мин назад», «2 ч назад», «3 дн назад» — lis-skins style. */
-export function formatRelativeTime(iso: string | null | undefined): string {
+/** «только что» / «5 мин назад» / «2 ч назад» / «3 дн назад» (EN via t). */
+export function formatRelativeTime(
+  iso: string | null | undefined,
+  t?: (source: string, params?: Record<string, string | number>) => string,
+): string {
   if (!iso) return "";
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return "";
   const seconds = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (seconds < 60) return "только что";
+  if (!t) {
+    // Legacy RU-only path for callers that have no translator handy.
+    if (seconds < 60) return "только что";
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} мин назад`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} ч назад`;
+    return `${Math.floor(hours / 24)} дн назад`;
+  }
+  if (seconds < 60) return t("только что");
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} мин назад`;
+  if (minutes < 60) return t("{m} мин назад", { m: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} ч назад`;
-  return `${Math.floor(hours / 24)} дн назад`;
+  if (hours < 24) return t("{h} ч назад", { h: hours });
+  return t("{d} дн назад", { d: Math.floor(hours / 24) });
 }

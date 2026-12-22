@@ -56,4 +56,3 @@ Thumbs.db
 
 # Generated PWA icons — rendered at build time by vite (scripts/pwa-icons.ts)
 artifacts/yudi-marketplace/public/icons/*.png
-

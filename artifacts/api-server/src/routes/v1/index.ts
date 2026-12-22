@@ -34,6 +34,8 @@ function lazyMount(
 lazyMount("/auth", () => import("./auth.js"));
 lazyMount("/users", () => import("./users.js"));
 lazyMount("/items", () => import("./items.js"));
+lazyMount("/market", () => import("./market.js"));
+lazyMount("/reviews", () => import("./reviews.js"));
 lazyMount("/inventory", () => import("./inventory.js"));
 lazyMount("/pricing", () => import("./pricing.js"));
 lazyMount("/trading/trades", () => import("./trading.js"));

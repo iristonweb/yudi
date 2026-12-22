@@ -49,6 +49,8 @@ export interface UserProfile {
   email?: string | null;
   emailVerified: boolean;
   twoFactorEnabled: boolean;
+  /** Mirrors the server-side admin gate (ADMIN_USER_IDS / ADMIN_STEAM_IDS / owner). */
+  isAdmin: boolean;
 }
 
 export interface AuthResponse {

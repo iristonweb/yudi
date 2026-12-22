@@ -7,6 +7,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { steamAuthService } from "../../modules/auth/steam-auth.service.js";
 import { requireAuth } from "../../middleware/auth.js";
+import { isAdminUser } from "../../middleware/admin.js";
 import { strictRateLimit } from "../../middleware/rate-limit.js";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
@@ -336,6 +337,7 @@ router.get("/me", requireAuth, async (req, res, next) => {
       email: user.email,
       emailVerified: user.emailVerified,
       twoFactorEnabled: user.twoFactorEnabled,
+      isAdmin: isAdminUser(user.id, user.steamId),
     });
   } catch (err) {
     next(err);

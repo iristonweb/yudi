@@ -5,6 +5,18 @@
 --   A) From repo root: DATABASE_URL in .env → `pnpm db:push` (recommended; diffs against existing DB)
 --   B) New empty DB only: run this file in Neon/Supabase SQL editor (then use db:push for future changes)
 
+CREATE TABLE IF NOT EXISTS "reviews" (
+  "id" serial PRIMARY KEY,
+  "user_id" integer NOT NULL REFERENCES "users" ("id"),
+  "rating" integer NOT NULL,
+  "text" text NOT NULL,
+  "status" text NOT NULL DEFAULT 'approved',
+  "created_at" timestamp NOT NULL DEFAULT now(),
+  "updated_at" timestamp NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "uq_reviews_user" ON "reviews" ("user_id");
+CREATE INDEX IF NOT EXISTS "idx_reviews_status_created" ON "reviews" ("status", "created_at");
+
 CREATE TYPE "kyc_status" AS ENUM ('none', 'pending', 'verified', 'rejected');
 
 CREATE TYPE "item_condition" AS ENUM (

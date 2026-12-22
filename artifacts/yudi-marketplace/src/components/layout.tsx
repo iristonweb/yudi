@@ -10,6 +10,7 @@ import {
   LifeBuoy,
   LogIn,
   LogOut,
+  PackageOpen,
   Scale,
   ShieldCheck,
   Store,
@@ -18,6 +19,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useI18n } from "@/lib/i18n";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import {
   ApiError,
   getGetMeQueryKey,
@@ -50,53 +53,71 @@ type NavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
+  /** "highlight" renders the amber vault-style CTA (inventory). */
+  variant?: "highlight";
 };
 
-const NAV_SECTIONS: Array<{ label: string; items: NavItem[] }> = [
-  {
-    label: "Arena",
-    items: [
-      { href: "/", label: "Marketplace", icon: Store },
-      { href: "/trades", label: "Trades", icon: ArrowLeftRight },
-    ],
-  },
-  {
-    label: "Personal",
-    items: [
-      { href: "/cabinet", label: "Cabinet", icon: LayoutDashboard },
-      { href: "/seller", label: "Seller", icon: Tags },
-      { href: "/wallet", label: "Wallet", icon: Wallet },
-      { href: "/withdrawals", label: "Withdrawals", icon: Banknote },
-    ],
-  },
-  {
-    label: "Operations",
-    items: [
-      { href: "/pricing", label: "Pricing", icon: Coins },
-      { href: "/notifications", label: "Notifications", icon: Bell },
-      { href: "/support", label: "Support", icon: LifeBuoy },
-      { href: "/legal", label: "Legal", icon: Scale },
-    ],
-  },
-];
+/** Nav sections with labels resolved through the active language. */
+function buildNavSections(
+  t: (s: string) => string,
+): Array<{ label: string; items: NavItem[] }> {
+  return [
+    {
+      label: t("Arena"),
+      items: [
+        { href: "/", label: t("Marketplace"), icon: Store },
+        { href: "/trades", label: t("Trades"), icon: ArrowLeftRight },
+      ],
+    },
+    {
+      label: t("Personal"),
+      items: [
+        {
+          href: "/inventory",
+          label: t("Инвентарь"),
+          icon: PackageOpen,
+          variant: "highlight",
+        },
+        { href: "/cabinet", label: t("Cabinet"), icon: LayoutDashboard },
+        { href: "/seller", label: t("Seller"), icon: Tags },
+        { href: "/wallet", label: t("Wallet"), icon: Wallet },
+        { href: "/withdrawals", label: t("Withdrawals"), icon: Banknote },
+      ],
+    },
+    {
+      label: t("Operations"),
+      items: [
+        { href: "/pricing", label: t("Pricing"), icon: Coins },
+        { href: "/notifications", label: t("Notifications"), icon: Bell },
+        { href: "/support", label: t("Support"), icon: LifeBuoy },
+        { href: "/legal", label: t("Legal"), icon: Scale },
+      ],
+    },
+  ];
+}
+
+type PageTitle = [prefix: string, title: string];
 
 /** Longest-prefix wins; entries are checked in order, "/" is exact-match only. */
-const PAGE_TITLES: Array<[string, string]> = [
-  ["/trades", "Trades"],
-  ["/items", "Marketplace"],
-  ["/cabinet", "Cabinet"],
-  ["/seller", "Seller Hub"],
-  ["/wallet", "Wallet"],
-  ["/withdrawals", "Withdrawals"],
-  ["/pricing", "Pricing"],
-  ["/notifications", "Notifications"],
-  ["/support", "Support"],
-  ["/legal", "Legal"],
-  ["/profile", "Profile"],
-  ["/admin", "Admin Console"],
-  ["/auth", "Sign In"],
-  ["/", "Marketplace"],
-];
+function buildPageTitles(t: (s: string) => string): PageTitle[] {
+  return [
+    ["/trades", t("Trades")],
+    ["/items", t("Marketplace")],
+    ["/inventory", t("Инвентарь")],
+    ["/cabinet", t("Cabinet")],
+    ["/seller", t("Seller Hub")],
+    ["/wallet", t("Wallet")],
+    ["/withdrawals", t("Withdrawals")],
+    ["/pricing", t("Pricing")],
+    ["/notifications", t("Notifications")],
+    ["/support", t("Support")],
+    ["/legal", t("Legal")],
+    ["/profile", t("Profile")],
+    ["/admin", t("Admin Console")],
+    ["/auth", t("Sign In")],
+    ["/", t("Marketplace")],
+  ];
+}
 
 /** Shared visual treatment for sidebar nav buttons (active vs idle). */
 const navButtonClass = (active: boolean): string =>
@@ -111,9 +132,32 @@ const navButtonClass = (active: boolean): string =>
       ].join(" ")
     : "font-mono text-muted-foreground hover:text-foreground hover:bg-primary/10";
 
+/**
+ * Amber "vault" treatment for the highlighted inventory CTA — deliberately
+ * stands out from the blue nav palette so the inventory is one glance away.
+ */
+const highlightButtonClass = (active: boolean): string =>
+  active
+    ? [
+        "relative font-mono font-semibold text-amber-300",
+        "bg-gradient-to-r from-amber-400/25 to-amber-400/5",
+        "border border-amber-400/50 rounded-md",
+        "shadow-[0_0_22px_-6px_rgba(251,191,36,0.65)]",
+      ].join(" ")
+    : [
+        "relative font-mono text-amber-300/85",
+        "bg-gradient-to-r from-amber-400/12 to-transparent",
+        "border border-amber-400/25 rounded-md",
+        "shadow-[0_0_14px_-7px_rgba(251,191,36,0.55)]",
+        "hover:from-amber-400/22 hover:text-amber-200 hover:border-amber-400/45",
+      ].join(" ");
+
 export default function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
+  const { t } = useI18n();
   const queryClient = useQueryClient();
+  const navSections = useMemo(() => buildNavSections(t), [t]);
+  const pageTitles = useMemo(() => buildPageTitles(t), [t]);
   const { data: user, error: meError, isError: isMeError } = useGetMe({
     query: {
       queryKey: getGetMeQueryKey(),
@@ -131,7 +175,7 @@ export default function Layout({ children }: LayoutProps) {
   };
 
   const pageTitle = useMemo(() => {
-    for (const [prefix, title] of PAGE_TITLES) {
+    for (const [prefix, title] of pageTitles) {
       if (prefix === "/") {
         if (location === "/") return title;
         continue;
@@ -141,7 +185,7 @@ export default function Layout({ children }: LayoutProps) {
       }
     }
     return "YUDI ARENA";
-  }, [location]);
+  }, [location, pageTitles]);
 
   const handleLogout = () => {
     logout.mutate(undefined, {
@@ -158,21 +202,26 @@ export default function Layout({ children }: LayoutProps) {
   };
 
   const renderNavItems = (items: NavItem[]) =>
-    items.map(({ href, label, icon: Icon }) => (
-      <SidebarMenuItem key={href}>
-        <SidebarMenuButton
-          asChild
-          isActive={isRouteActive(href)}
-          tooltip={label}
-          className={navButtonClass(isRouteActive(href))}
-        >
-          <Link href={href}>
-            <Icon />
-            <span>{label}</span>
-          </Link>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    ));
+    items.map(({ href, label, icon: Icon, variant }) => {
+      const active = isRouteActive(href);
+      const className =
+        variant === "highlight" ? highlightButtonClass(active) : navButtonClass(active);
+      return (
+        <SidebarMenuItem key={href}>
+          <SidebarMenuButton
+            asChild
+            isActive={active}
+            tooltip={label}
+            className={className}
+          >
+            <Link href={href}>
+              <Icon />
+              <span>{label}</span>
+            </Link>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      );
+    });
 
   return (
     <div className="kinetic-shell min-h-screen bg-background text-foreground relative">
@@ -182,7 +231,7 @@ export default function Layout({ children }: LayoutProps) {
         {/* ============ Immersive left sidebar ============ */}
         <Sidebar collapsible="icon" className="yudi-sidebar">
           <SidebarHeader>
-            <Link href="/" aria-label="YUDI ARENA home">
+            <Link href="/" aria-label={t("YUDI ARENA home")}>
               <div className="flex items-center gap-2.5 px-2 py-2 transition-colors group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
                 <span className="w-2.5 h-2.5 rounded-full bg-primary status-pulse shrink-0" />
                 <span className="font-bold text-lg tracking-tight font-sans leading-none text-foreground whitespace-nowrap group-data-[collapsible=icon]:hidden">
@@ -196,7 +245,7 @@ export default function Layout({ children }: LayoutProps) {
           </SidebarHeader>
 
           <SidebarContent className="px-1">
-            {NAV_SECTIONS.map((section) => (
+            {navSections.map((section) => (
               <SidebarGroup key={section.label} className="py-1">
                 <SidebarGroupLabel className="text-[10px] font-mono uppercase tracking-[0.24em] text-primary/60">
                   {section.label}
@@ -207,10 +256,10 @@ export default function Layout({ children }: LayoutProps) {
               </SidebarGroup>
             ))}
 
-            {user && (
+            {user?.isAdmin && (
               <SidebarGroup className="py-1">
                 <SidebarGroupLabel className="text-[10px] font-mono uppercase tracking-[0.24em] text-primary/60">
-                  System
+                  {t("System")}
                 </SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
@@ -218,12 +267,12 @@ export default function Layout({ children }: LayoutProps) {
                       <SidebarMenuButton
                         asChild
                         isActive={isRouteActive("/admin")}
-                        tooltip="Admin Console"
+                        tooltip={t("Admin Console")}
                         className={navButtonClass(isRouteActive("/admin"))}
                       >
                         <Link href="/admin">
                           <ShieldCheck />
-                          <span>Admin Console</span>
+                          <span>{t("Admin Console")}</span>
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -247,6 +296,7 @@ export default function Layout({ children }: LayoutProps) {
           </SidebarContent>
 
           <SidebarFooter className="px-1 pb-3">
+            <LanguageSwitcher />
             {user && (
               <>
                 <Link
@@ -270,7 +320,7 @@ export default function Layout({ children }: LayoutProps) {
                         {user.displayName}
                       </p>
                       <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
-                        trust score
+                        {t("trust score")}
                       </p>
                     </div>
                     {!hasAuthServiceIssue && (
@@ -304,36 +354,38 @@ export default function Layout({ children }: LayoutProps) {
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  tooltip="Установить приложение"
+                  tooltip={t("Установить приложение")}
                   onClick={requestInstall}
                   className="font-mono text-muted-foreground hover:text-foreground hover:bg-primary/10"
                 >
                   <Download />
-                  <span>Установить приложение</span>
+                  <span>{t("Установить приложение")}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               {user ? (
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    tooltip="Logout"
+                    tooltip={t("Logout")}
                     onClick={handleLogout}
                     disabled={logout.isPending}
                     className="font-mono text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                   >
                     <LogOut />
-                    <span>{logout.isPending ? "Logging out..." : "Logout"}</span>
+                    <span>
+                      {logout.isPending ? t("Logging out...") : t("Logout")}
+                    </span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ) : (
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     asChild
-                    tooltip="Connect Steam"
+                    tooltip={t("Connect Steam")}
                     className="font-mono bg-primary text-primary-foreground cta-glow data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
                   >
                     <Link href="/auth">
                       <LogIn />
-                      <span>Connect Steam</span>
+                      <span>{t("Connect Steam")}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -341,7 +393,7 @@ export default function Layout({ children }: LayoutProps) {
             </SidebarMenu>
 
             <p className="px-2 pt-1 pb-0.5 text-[9px] font-mono text-muted-foreground/50 group-data-[collapsible=icon]:hidden">
-              Ctrl + B — свернуть панель
+              {t("Ctrl + B — свернуть панель")}
             </p>
           </SidebarFooter>
         </Sidebar>
@@ -350,8 +402,9 @@ export default function Layout({ children }: LayoutProps) {
         <SidebarInset className="bg-transparent">
           {hasAuthServiceIssue && (
             <div className="border-b border-destructive/35 bg-destructive/15 px-4 py-2 text-center text-xs text-destructive font-mono">
-              Auth service is temporarily unavailable. You may browse the marketplace,
-              but profile actions can fail until the backend recovers.
+              {t(
+                "Auth service is temporarily unavailable. You may browse the marketplace, but profile actions can fail until the backend recovers.",
+              )}
             </div>
           )}
           <header className="border-b border-primary/20 bg-background/85 backdrop-blur sticky top-0 z-40 scanline-overlay pt-[env(safe-area-inset-top)]">
@@ -370,8 +423,9 @@ export default function Layout({ children }: LayoutProps) {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <LanguageSwitcher compact />
                 <span className="hidden sm:inline-flex text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded border border-primary/30 text-primary bg-primary/10">
-                  Live
+                  {t("Live")}
                 </span>
                 <span className="hidden sm:inline-flex text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded border border-border bg-card/50 text-muted-foreground">
                   CS2
@@ -386,11 +440,11 @@ export default function Layout({ children }: LayoutProps) {
 
           <footer className="border-t border-primary/20 py-5 text-center bg-background/80 backdrop-blur scanline-overlay pb-[env(safe-area-inset-bottom)]">
             <p className="text-xs font-mono text-muted-foreground">
-              YUDI ARENA // High-velocity CS2 Skin Trading Interface
+              {t("YUDI ARENA // High-velocity CS2 Skin Trading Interface")}
             </p>
             <div className="mt-2 flex justify-center gap-4 text-xs font-mono text-muted-foreground">
-              <Link href="/legal">Privacy &amp; Terms</Link>
-              <Link href="/support">Support</Link>
+              <Link href="/legal">{t("Privacy & Terms")}</Link>
+              <Link href="/support">{t("Support")}</Link>
             </div>
           </footer>
         </SidebarInset>

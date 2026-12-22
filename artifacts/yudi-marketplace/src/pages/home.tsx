@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
+import { ArrowLeftRight, Percent, ShieldCheck, Zap } from "lucide-react";
 import Layout from "@/components/layout";
 import {
   ApiError,
@@ -16,12 +17,95 @@ import {
 } from "@workspace/api-client-react";
 import BuyTradeDialog from "@/components/buy-trade-dialog";
 import MarketplaceItemCard from "@/components/marketplace-item-card";
+import RecentTradesSection from "@/components/recent-trades";
+import ReviewsSection from "@/components/reviews-section";
+import {
+  formatPriceUsd,
+  pluralRu,
+  useRecentTrades,
+} from "@/hooks/use-market-data";
 import { hasStoredAuthToken } from "@/lib/auth";
 import { toast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 
 const CS2_HERO =
   "https://cdn.cloudflare.steamstatic.com/steam/apps/730/library_hero.jpg";
+
+/** Rotating word after «Торгуй» in the hero typewriter. */
+const HERO_WORDS = ["быстрее.", "точнее.", "выгоднее."] as const;
+
+const HERO_USP = [
+  {
+    icon: Zap,
+    title: "BOT-исполнение",
+    desc: "Мгновенный путь покупки через торгового бота",
+  },
+  {
+    icon: ArrowLeftRight,
+    title: "P2P-сделки",
+    desc: "Прямой обмен между игроками с более низкой наценкой",
+  },
+  {
+    icon: ShieldCheck,
+    title: "SLA 30 минут",
+    desc: "Автоматическая компенсация при просрочке окна исполнения",
+  },
+  {
+    icon: Percent,
+    title: "Открытая цена",
+    desc: "Итоговая стоимость видна до подтверждения покупки",
+  },
+] as const;
+
+/** Typewriter: types the current word, holds, deletes, moves to the next. */
+function useTypewriter(
+  words: readonly string[],
+  typeMs = 90,
+  holdMs = 1600,
+  deleteMs = 40,
+): string {
+  const [wordIdx, setWordIdx] = useState(0);
+  const [text, setText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    const word = words[wordIdx % words.length];
+    let timer: number | undefined;
+
+    if (!deleting) {
+      if (text.length < word.length) {
+        timer = window.setTimeout(
+          () => setText(word.slice(0, text.length + 1)),
+          typeMs,
+        );
+      } else {
+        timer = window.setTimeout(() => setDeleting(true), holdMs);
+      }
+    } else if (text.length > 0) {
+      timer = window.setTimeout(
+        () => setText(word.slice(0, text.length - 1)),
+        deleteMs,
+      );
+    } else {
+      setDeleting(false);
+      setWordIdx((i) => (i + 1) % words.length);
+      return;
+    }
+
+    return () => window.clearTimeout(timer);
+  }, [text, deleting, wordIdx, words, typeMs, holdMs, deleteMs]);
+
+  return text;
+}
+
+/** Split «AK-47 | Slate (Field-Tested)» into weapon + skin lines. */
+function splitHashName(hashName: string): { weapon: string; skin: string } {
+  const parts = hashName.split(" | ");
+  if (parts.length < 2) return { weapon: "", skin: hashName };
+  return { weapon: parts[0], skin: parts.slice(1).join(" | ") };
+}
+
+const HERO_CARD_TILTS = [-2.5, 2, -1.5, 2.5] as const;
 
 const SORT_OPTIONS = [
   { value: ListMarketplaceItemsSort.price_asc, label: "Цена ↑" },
@@ -112,6 +196,20 @@ export default function Home() {
   const [buyItem, setBuyItem] = useState<MarketplaceItem | null>(null);
   const [syncInProgress, setSyncInProgress] = useState(false);
   const [priceMin, setPriceMin] = useState("");
+
+  // Hero: rotating typewriter word + top-priced real listings + live trades stats.
+  const typedWord = useTypewriter(HERO_WORDS);
+  const { data: tradesData } = useRecentTrades();
+  const { data: featuredData } = useListMarketplaceItems({
+    limit: 6,
+    offset: 0,
+    sort: ListMarketplaceItemsSort.price_desc,
+  });
+  const heroItems = useMemo(() => (featuredData?.items ?? []).slice(0, 4), [featuredData]);
+  const marqueeItems = useMemo(
+    () => (featuredData?.items ?? []).slice(0, 10),
+    [featuredData],
+  );
   const [priceMax, setPriceMax] = useState("");
   const [wearFilter, setWearFilter] = useState("");
   const [rarityFilter, setRarityFilter] = useState("");
@@ -204,43 +302,74 @@ export default function Home() {
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55 }}
-          className="relative rounded-2xl overflow-hidden border border-primary/25 min-h-[360px] hud-panel"
+          className="relative rounded-2xl overflow-hidden border border-primary/25 min-h-[360px] xl:min-h-[440px] hud-panel yudi-particles"
         >
           <img
             src={CS2_HERO}
             alt="Counter-Strike 2"
-            className="absolute inset-0 w-full h-full object-cover object-center opacity-35 scale-105"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-30 scale-105"
           />
           <div className="absolute inset-0 hero-overlay" />
-          <motion.div
-            animate={{ y: [0, -7, 0] }}
-            transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute top-6 right-6 hidden xl:flex flex-col gap-2 text-[11px] font-mono"
-          >
-            <span className="px-2 py-1 rounded border border-primary/30 bg-background/80 text-primary">
-              LATENCY OK
-            </span>
-            <span className="px-2 py-1 rounded border border-yellow-400/30 bg-background/80 text-yellow-300">
-              MARKET HOT
-            </span>
-          </motion.div>
-          <div className="relative p-8 md:p-12 max-w-4xl">
+
+          {/* Floating top-priced listings — real API data, staggered drift. */}
+          {heroItems.length > 0 && (
+            <div className="absolute top-8 right-8 hidden xl:grid grid-cols-2 gap-4 w-[400px] pointer-events-none">
+              {heroItems.map((item, idx) => {
+                const { weapon, skin } = splitHashName(item.marketHashName);
+                return (
+                  <motion.div
+                    key={item.id}
+                    initial={{ opacity: 0, scale: 0.85, y: 14 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    transition={{ delay: 0.25 + idx * 0.12, duration: 0.5 }}
+                    className="yudi-float-card rounded-xl border border-primary/25 bg-background/85 backdrop-blur p-3 shadow-[0_0_24px_hsl(var(--primary)/0.14)]"
+                    style={
+                      {
+                        "--tilt": `${HERO_CARD_TILTS[idx % HERO_CARD_TILTS.length]}deg`,
+                        animationDelay: `${idx * 0.7}s`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    {item.iconUrl ? (
+                      <img
+                        src={item.iconUrl}
+                        alt={item.marketHashName}
+                        loading="lazy"
+                        className="h-16 w-full object-contain mb-2"
+                      />
+                    ) : (
+                      <div className="h-16 rounded bg-muted/30 mb-2" />
+                    )}
+                    <p className="text-[10px] font-mono text-muted-foreground leading-tight truncate">
+                      {weapon}
+                    </p>
+                    <p className="text-xs font-medium leading-tight truncate">
+                      {skin}
+                    </p>
+                    <p className="text-sm font-bold font-mono text-primary mt-1">
+                      {formatPriceUsd(item.listedPrice)}
+                    </p>
+                  </motion.div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="relative p-8 md:p-12 max-w-4xl min-h-[360px] xl:min-h-[440px] flex flex-col justify-center">
             <p className="text-xs font-mono text-primary uppercase tracking-[0.32em] mb-3">
               YUDI LIVE TRADE ARENA
             </p>
             <h1 className="text-4xl md:text-6xl font-bold tracking-tight mb-4 leading-tight">
-              Push faster.
-              <br />
-              <span className="gradient-text">Price smarter.</span>
+              Торгуй <span className="gradient-text yudi-cursor">{typedWord}</span>
             </h1>
             <p className="text-muted-foreground font-mono text-sm md:text-base max-w-2xl">
-              Public CS2 marketplace listings with BOT and P2P execution paths.
-              Sync updates your inventory data, while this page shows public catalog items.
+              CS2-маркетплейс с двумя путями исполнения — BOT и P2P.
+              Синхронизируй инвентарь Steam и выставляй свои скины за минуты.
             </p>
             <div className="flex flex-wrap gap-3 mt-7">
               <Link href="/pricing">
                 <button className="text-sm font-mono bg-primary text-primary-foreground px-4 py-2 rounded-md cta-glow">
-                  Open Pricing Matrix
+                  Открыть ценовую матрицу
                 </button>
               </Link>
               {me ? (
@@ -252,35 +381,80 @@ export default function Home() {
                   disabled={syncInProgress}
                   className="text-sm font-mono border border-primary/40 text-primary px-4 py-2 rounded-md hover:bg-primary/15 transition-colors"
                 >
-                  {syncInProgress ? "Syncing..." : "Sync Steam Inventory"}
+                  {syncInProgress ? "Синхронизация…" : "Синхронизировать инвентарь"}
                 </button>
               ) : (
                 <Link href="/auth">
                   <button className="text-sm font-mono border border-border text-muted-foreground px-4 py-2 rounded-md hover:text-foreground hover:border-primary/50 transition-colors">
-                    Connect Steam
+                    Подключить Steam
                   </button>
                 </Link>
               )}
             </div>
           </div>
+
+          {/* «Горячие лоты» ticker — real listings scrolling along the hero edge. */}
+          {marqueeItems.length > 1 && (
+            <div className="absolute bottom-0 inset-x-0 border-t border-primary/15 bg-background/70 backdrop-blur-sm">
+              <div className="yudi-marquee py-2">
+                <div className="yudi-marquee-track text-[11px] font-mono">
+                  {[...marqueeItems, ...marqueeItems].map((item, i) => (
+                    <span
+                      key={`${item.id}-${i}`}
+                      className="whitespace-nowrap text-muted-foreground"
+                    >
+                      <span className="text-foreground/90">{item.marketHashName}</span>
+                      <span className="text-primary ml-2">
+                        {formatPriceUsd(item.listedPrice)}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </motion.section>
+
+        {/* Benefits — grounded in real lanes/SLA/pricing, lis-skins style row. */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {HERO_USP.map(({ icon: Icon, title, desc }, idx) => (
+            <motion.div
+              key={title}
+              initial={{ opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: idx * 0.07, duration: 0.4 }}
+              className="hud-panel p-4 flex items-start gap-3 reveal-rise min-w-0"
+            >
+              <span className="h-10 w-10 shrink-0 rounded-lg border border-primary/30 bg-primary/10 flex items-center justify-center">
+                <Icon className="h-5 w-5 text-primary" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-bold">{title}</p>
+                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                  {desc}
+                </p>
+              </div>
+            </motion.div>
+          ))}
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[
             {
-              label: "Catalog Listings",
+              label: "Лотов в каталоге",
               value: totalListingsLabel,
-              note: "Public items currently available on marketplace",
+              note: "Доступно сейчас на маркетплейсе",
             },
             {
-              label: "Execution Lanes",
+              label: "Пути исполнения",
               value: "BOT + P2P",
-              note: "Instant or low-fee path",
+              note: "Мгновенно или дешевле — выбирай сам",
             },
             {
-              label: "Response SLA",
-              value: "30m",
-              note: "Compensation-backed control",
+              label: "SLA ответа",
+              value: "30 мин",
+              note: "Компенсация при просрочке — автоматом",
             },
           ].map((card, idx) => (
             <motion.div
@@ -302,10 +476,13 @@ export default function Home() {
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            { label: "24h Volume (demo)", value: "—" },
-            { label: "Visible on page", value: visibleListingsLabel },
-            { label: "Bot fee (max)", value: "~8%" },
-            { label: "P2P fee (max)", value: "~3%" },
+            {
+              label: "Сделок за 24 ч",
+              value: tradesData ? String(tradesData.stats.trades24h) : "…",
+            },
+            { label: "Лотов на странице", value: visibleListingsLabel },
+            { label: "Комиссия бота (макс)", value: "~8%" },
+            { label: "Комиссия P2P (макс)", value: "~3%" },
           ].map(({ label, value }) => (
             <div key={label} className="market-panel p-4 reveal-rise">
               <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
@@ -325,7 +502,12 @@ export default function Home() {
               <div className="flex items-center gap-3">
                 <span className="text-xs font-mono text-muted-foreground">
                   {myInventory
-                    ? `${myInventory.totalCount} предметов`
+                    ? `${myInventory.totalCount} ${pluralRu(
+                        myInventory.totalCount,
+                        "предмет",
+                        "предмета",
+                        "предметов",
+                      )}`
                     : "синхронизация…"}
                 </span>
                 <button
@@ -596,28 +778,32 @@ export default function Home() {
           )}
         </div>
 
+        <RecentTradesSection />
+
+        <ReviewsSection />
+
         <div className="market-panel overflow-hidden scanline-overlay">
           <div className="relative h-24 overflow-hidden bg-gradient-to-r from-primary/20 via-primary/5 to-amber-400/10">
             <div className="absolute inset-0 flex items-center px-6">
-              <h2 className="font-bold tracking-tight text-lg">How YUDI Dominates Flow</h2>
+              <h2 className="font-bold tracking-tight text-lg">Как проходит сделка в YUDI</h2>
             </div>
           </div>
           <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 text-sm font-mono">
             {[
               {
                 step: "01",
-                title: "Connect Steam",
-                desc: "Secure OpenID handshake and immediate inventory mapping to the arena.",
+                title: "Подключи Steam",
+                desc: "Безопасный OpenID-вход и мгновенное сопоставление инвентаря с ареной.",
               },
               {
                 step: "02",
-                title: "Choose Lane",
-                desc: "BOT for instant execution, P2P for lower markup and tactical entry.",
+                title: "Выбери путь",
+                desc: "BOT для мгновенного исполнения, P2P — для более низкой наценки.",
               },
               {
                 step: "03",
-                title: "SLA Shield",
-                desc: "Timed fulfillment windows with automatic compensation on violation.",
+                title: "SLA-щит",
+                desc: "Таймированные окна исполнения с автоматической компенсацией при нарушении.",
               },
             ].map(({ step, title, desc }) => (
               <div key={step} className="space-y-2 reveal-rise">

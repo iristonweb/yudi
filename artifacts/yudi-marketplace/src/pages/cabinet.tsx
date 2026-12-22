@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Layout from "@/components/layout";
 import { apiFetch } from "@/lib/http";
+import { pluralRu } from "@/hooks/use-market-data";
 import {
   ApiError,
   getSteamInventory,
@@ -204,7 +205,12 @@ export default function CabinetPage() {
               <div className="flex items-center gap-3">
                 <span className="text-xs font-mono text-muted-foreground">
                   {myInventory
-                    ? `${myInventory.totalCount} предметов`
+                    ? `${myInventory.totalCount} ${pluralRu(
+                        myInventory.totalCount,
+                        "предмет",
+                        "предмета",
+                        "предметов",
+                      )}`
                     : inventoryLoading
                       ? "загрузка…"
                       : "синхронизация…"}

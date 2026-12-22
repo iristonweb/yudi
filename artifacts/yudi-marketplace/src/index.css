@@ -408,3 +408,67 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
 }
+
+/* ===== Immersive YUDI sidebar (desktop container + mobile sheet) ===== */
+
+/* Desktop: fixed sidebar container gets a deep gradient + glowing right edge. */
+.yudi-sidebar {
+  border-right: 1px solid hsl(var(--primary) / 0.16);
+  background:
+    radial-gradient(ellipse at 22% -8%, hsl(var(--primary) / 0.14), transparent 55%),
+    linear-gradient(180deg, hsl(var(--sidebar)) 0%, hsl(222 47% 5.5%) 55%, hsl(var(--sidebar)) 100%);
+}
+
+/* Inner surface must stay transparent so the gradient shows through. */
+.yudi-sidebar [data-sidebar="sidebar"] {
+  background: transparent;
+}
+
+/* Glowing cyan seam on the sidebar's right edge. */
+.yudi-sidebar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -1px;
+  bottom: 0;
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    hsl(var(--primary) / 0.6) 28%,
+    hsl(var(--primary) / 0.6) 72%,
+    transparent 100%
+  );
+}
+
+/* Soft cyan bloom hugging the seam. */
+.yudi-sidebar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 3px;
+  pointer-events: none;
+  background: radial-gradient(
+    3px 60px at 1.5px 50%,
+    hsl(var(--primary) / 0.25),
+    transparent 80%
+  );
+}
+
+/* Mobile: the off-canvas sheet version of the same immersive surface. */
+[data-sidebar="sidebar"][data-mobile="true"] {
+  background:
+    radial-gradient(ellipse at 22% -8%, hsl(var(--primary) / 0.14), transparent 55%),
+    linear-gradient(180deg, hsl(var(--sidebar)) 0%, hsl(222 47% 5.5%) 55%, hsl(var(--sidebar)) 100%);
+}
+
+/* Icon-mode: no seam artifacts while collapsed (edge stays put, just dimmer). */
+.group[data-collapsible="icon"].yudi-sidebar::after {
+  opacity: 0.35;
+}
+.group[data-collapsible="icon"].yudi-sidebar::before {
+  opacity: 0;
+}

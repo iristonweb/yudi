@@ -77,10 +77,10 @@ export default function MarketplaceItemCard({
           </div>
           <div className="absolute top-3 right-3 flex gap-1.5">
             <span className="text-[11px] font-mono px-2 py-1 rounded-md border text-primary bg-primary/10 border-primary/30">
-              BOT ${priceBot.toFixed(0)}
+              BOT ${priceBot.toFixed(2)}
             </span>
             <span className="text-[11px] font-mono px-2 py-1 rounded-md border text-amber-300 bg-amber-500/10 border-amber-500/30">
-              P2P ${priceP2p.toFixed(0)}
+              P2P ${priceP2p.toFixed(2)}
             </span>
           </div>
         </div>

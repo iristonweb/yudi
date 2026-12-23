@@ -82,10 +82,14 @@ describe("SteamInventorySyncService.syncUserInventory", () => {
           }),
         }),
         insert: () => ({
-          values: async (payload: Record<string, unknown>) => {
-            insertValues.push(payload);
-            return [];
-          },
+          values: (payload: Record<string, unknown>) => ({
+            // Mirror drizzle's insert().values().returning() chain: the
+            // service reads the generated id back after inserting.
+            returning: async () => {
+              insertValues.push(payload);
+              return [{ id: insertValues.length }];
+            },
+          }),
         }),
       };
       return handler(tx);

@@ -1,21 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import type { MarketplaceItem } from "@workspace/api-client-react";
 import { motion } from "framer-motion";
 import { splitMarketHashName } from "@/lib/market-hash";
-import itemPlaceholder from "@/assets/item-placeholder.svg";
-
-const STEAM_IMAGE_CDNS = [
-  "https://community.cloudflare.steamstatic.com/economy/image",
-  "https://community.akamai.steamstatic.com/economy/image",
-  "https://community.steamstatic.com/economy/image",
-];
-
-function iconCandidates(full: string | null | undefined): string[] {
-  if (!full) return [];
-  if (full.startsWith("http")) return [full];
-  return STEAM_IMAGE_CDNS.map((base) => `${base}/${full}`);
-}
+import { SteamImage } from "@/components/steam-image";
 
 function conditionLabel(c: string | null | undefined): string {
   if (!c) return "";
@@ -38,13 +25,6 @@ export default function MarketplaceItemCard({
 }: MarketplaceItemCardProps) {
   const { title, subtitle } = splitMarketHashName(item.marketHashName);
   const wear = conditionLabel(item.condition);
-  const imageCandidates = useMemo(() => iconCandidates(item.iconUrl), [item.iconUrl]);
-  const [imageIndex, setImageIndex] = useState(0);
-  const img = imageCandidates[imageIndex] ?? null;
-  const imageSrc = img ?? itemPlaceholder;
-  useEffect(() => {
-    setImageIndex(0);
-  }, [item.iconUrl]);
   const priceBot = item.previewBotTotal;
   const priceP2p = item.previewP2pTotal;
   const priceMain =
@@ -61,14 +41,10 @@ export default function MarketplaceItemCard({
         <div className="relative aspect-square flex items-center justify-center p-3 cursor-pointer overflow-hidden">
           <div className="absolute inset-0 market-card-glow opacity-60 group-hover:opacity-100 transition-opacity" />
           <div className="absolute inset-0 bg-gradient-to-t from-background/40 via-transparent to-primary/10 opacity-70" />
-          <img
-            src={imageSrc}
-            alt={img ? item.marketHashName : `${item.marketHashName} placeholder`}
+          <SteamImage
+            iconUrl={item.iconUrl}
+            alt={item.marketHashName}
             className="relative z-10 w-24 h-24 sm:w-28 sm:h-28 object-contain group-hover:scale-110 transition-transform duration-300 drop-shadow-[0_8px_24px_rgba(0,0,0,0.5)] float-tilt"
-            onError={() => {
-              if (!img) return;
-              setImageIndex((prev) => prev + 1);
-            }}
           />
           <div className="absolute top-2 left-2">
             <span className="text-[9px] font-mono uppercase tracking-wider text-muted-foreground bg-background/70 px-1.5 py-0.5 rounded-md border border-border/60">

@@ -14,6 +14,7 @@ import BuyTradeDialog from "@/components/buy-trade-dialog";
 import MarketplaceItemCard from "@/components/marketplace-item-card";
 import RecentTradesSection from "@/components/recent-trades";
 import ReviewsSection from "@/components/reviews-section";
+import { SteamImage } from "@/components/steam-image";
 import { formatPriceUsd, useRecentTrades } from "@/hooks/use-market-data";
 import { hasStoredAuthToken } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -226,16 +227,11 @@ export default function Home() {
                       } as React.CSSProperties
                     }
                   >
-                    {item.iconUrl ? (
-                      <img
-                        src={item.iconUrl}
-                        alt={item.marketHashName}
-                        loading="lazy"
-                        className="h-16 w-full object-contain mb-2"
-                      />
-                    ) : (
-                      <div className="h-16 rounded bg-muted/30 mb-2" />
-                    )}
+                    <SteamImage
+                      iconUrl={item.iconUrl}
+                      alt={item.marketHashName}
+                      className="h-16 w-full object-contain mb-2"
+                    />
                     <p className="text-[10px] font-mono text-muted-foreground leading-tight truncate">
                       {weapon}
                     </p>
@@ -306,6 +302,9 @@ export default function Home() {
             </div>
           )}
         </motion.section>
+
+        {/* Latest trades — promoted right under the hero block. */}
+        <RecentTradesSection />
 
         {/* Benefits — grounded in real lanes/SLA/pricing, lis-skins style row. */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -539,8 +538,6 @@ export default function Home() {
             </div>
           )}
         </div>
-
-        <RecentTradesSection />
 
         <ReviewsSection />
 

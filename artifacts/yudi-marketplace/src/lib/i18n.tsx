@@ -387,6 +387,98 @@ const EN_DICT: Record<string, string> = {
   "Снять с продажи": "Delist",
   "Листингов пока нет — синхронизируйте инвентарь и выставите предметы.":
     "No listings yet — sync your inventory and list your items.",
+
+  // ── Trade detail ──────────────────────────────────────────────────
+  "К сделкам": "Back to trades",
+  "Сделка не найдена.": "Trade not found.",
+  "Сделки": "Trades",
+  "Сделка не завершена успешно:": "Trade did not complete successfully:",
+  "Текущий статус:": "Current status:",
+  "Разбор цены": "Price breakdown",
+  "Комиссия ликвидности": "Liquidity fee",
+  "Спред": "Spread",
+  "Итого": "Total",
+  "Покупатель": "Buyer",
+  "Продавец": "Seller",
+  "Создана": "Created",
+  "Истекает": "Expires",
+  "Стим-оффер": "Steam trade offer",
+
+  // ── Legal page ─────────────────────────────────────────────────────
+  "Право и политики": "Legal & Policies",
+  "Конфиденциальность, условия, возвраты и cookie-политики, действующие на маркетплейсе.":
+    "Privacy, terms, refund, and cookie policies currently active in the marketplace.",
+  "Не удалось загрузить документы.": "Failed to load legal documents.",
+  "Документы пока не опубликованы.": "No documents published yet.",
+
+  // ── Buy dialog ─────────────────────────────────────────────────────
+  "Подтвердить покупку": "Confirm purchase",
+  "Войдите через Steam, чтобы продолжить.": "Sign in via Steam to continue.",
+  "Мгновенная доставка из пула платформы": "Instant delivery from the platform pool",
+  "Доставка от продавца (P2P)": "Delivery from the seller (P2P)",
+  "Комиссии и spread уже включены (как в калькуляторе на /pricing).":
+    "Fees and spread are already included (as in the /pricing calculator).",
+  "Создание…": "Creating…",
+  "Создать сделку": "Create trade",
+  "Не удалось создать сделку.": "Failed to create the trade.",
+
+  // ── Query error states ────────────────────────────────────────────
+  "Неизвестная ошибка": "Unknown error",
+  "Войдите, чтобы получить доступ к этому разделу.":
+    "You need to sign in to access this section.",
+  "Перейти ко входу": "Go to sign in",
+  "Не удалось загрузить данные. Попробуйте ещё раз.":
+    "Failed to load data. Please try again.",
+  "Повторить": "Retry",
+
+  // ── Item detail ────────────────────────────────────────────────────
+  "На маркетплейс": "To marketplace",
+
+  // ── PWA install prompts ───────────────────────────────────────────
+  "YUDI ARENA уже установлен": "YUDI ARENA is already installed",
+  "Вы работаете в режиме приложения.": "You are running in app mode.",
+  "YUDI ARENA установлен": "YUDI ARENA installed",
+  "Иконка появится на рабочем столе через несколько секунд.":
+    "The icon will appear on your desktop in a few seconds.",
+  "Устанавливаем YUDI ARENA…": "Installing YUDI ARENA…",
+  "Подтвердите установку в диалоге браузера.":
+    "Confirm the installation in the browser dialog.",
+  "Установка приложения YUDI ARENA": "Install YUDI ARENA app",
+  "Установить YUDI ARENA": "Install YUDI ARENA",
+  "Как настоящее приложение: с рабочего стола, в полный экран и без адресной строки.":
+    "Like a real app: from your desktop, full screen, and without the address bar.",
+  "Ожидание…": "Waiting…",
+  "Установить": "Install",
+  "Не сейчас": "Not now",
+  "Установка на iPhone / iPad": "Install on iPhone / iPad",
+  "Установка на устройство": "Install on your device",
+  "Safari не поддерживает автоматическую установку — добавьте вручную:":
+    "Safari does not support automatic installation — add it manually:",
+  "Ваш браузер не предложил установку автоматически — добавьте вручную:":
+    "Your browser did not offer automatic installation — add it manually:",
+  "Нажмите кнопку «Поделиться» в панели Safari (квадрат со стрелкой вверх).":
+    "Tap the “Share” button in the Safari toolbar (square with an up arrow).",
+  "Прокрутите список и выберите «На экран “Домой”».":
+    "Scroll the list and choose “Add to Home Screen”.",
+  "Подтвердите — иконка YUDI ARENA появится на рабочем столе.":
+    "Confirm — the YUDI ARENA icon will appear on your desktop.",
+  "Chrome / Brave: меню «⋮» → «Установить приложение…» (Install app).":
+    "Chrome / Brave: menu “⋮” → “Install app…”.",
+  "Edge: меню «…» → «Приложения» → «Установить сайт как приложение».":
+    "Edge: menu “…” → “Apps” → “Install this site as an app”.",
+  "Firefox / Safari на macOS: используйте функцию «Ярлык на рабочем столе» или drag-and-drop адреса.":
+    "Firefox / Safari on macOS: use “Shortcut on desktop” or drag-and-drop the address.",
+  "После установки приложение открывается в полный экран, обновляется в фоне и работает быстрее — как нативное.":
+    "After installation the app opens full screen, refreshes in the background, and runs faster — like native.",
+
+  // ── Inventory: list for sale ───────────────────────────────────────
+  "Выставить на продажу": "List for sale",
+  "Цена, $": "Price, $",
+  "Публикация…": "Publishing…",
+  "Предмет выставлен на продажу": "Item listed for sale",
+  "Не удалось выставить на продажу": "Failed to list the item",
+  "Покупатель увидит цену со всеми наценками (комиссия ликвидности и spread) — как в калькуляторе на /pricing.":
+    "The buyer sees the price with all markups (liquidity fee and spread) — as in the /pricing calculator.",
 };
 
 /**

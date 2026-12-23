@@ -216,7 +216,7 @@ class SteamCatalogSyncService {
 
     const clauses = [];
     if (search) {
-      const pattern = `%${search.replace(/[%%]/g, "\\$&")}%`;
+      const pattern = `%${search.replace(/[%_]/g, "\\$&")}%`;
       clauses.push(
         sql`${skinCatalogTable.marketHashName} ILIKE ${pattern} ESCAPE '\\'`,
       );

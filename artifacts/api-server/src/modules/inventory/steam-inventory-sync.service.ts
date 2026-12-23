@@ -120,6 +120,8 @@ type ItemCondition =
   | "battle_scarred";
 
 export interface NormalizedInventoryItem {
+  /** Internal items.id — the frontend needs it to create listings. */
+  itemId: number;
   assetId: string;
   steamItemId: string;
   marketHashName: string;
@@ -236,6 +238,8 @@ function normalizeInventoryItem(
   );
 
   return {
+    // Internal items.id is assigned at upsert; 0 marks a not-yet-persisted item.
+    itemId: 0,
     assetId: asset.assetid,
     steamItemId: asset.classid,
     marketHashName,
@@ -573,6 +577,7 @@ class SteamInventorySyncService {
     for (const row of rows) {
       if (row.status === "withdrawn") continue;
       items.push({
+        itemId: row.id,
         assetId: row.assetId,
         steamItemId: row.steamItemId,
         marketHashName: row.marketHashName,
@@ -1051,6 +1056,8 @@ class SteamInventorySyncService {
           if (existing.status === "withdrawn") {
             summary.restored += 1;
           }
+          // Expose the internal id so the UI can list this item for sale.
+          item.itemId = existing.id;
           await tx
             .update(itemsTable)
             .set({
@@ -1072,19 +1079,23 @@ class SteamInventorySyncService {
           continue;
         }
 
-        await tx.insert(itemsTable).values({
-          ownerId: userId,
-          assetId: item.assetId,
-          steamItemId: item.steamItemId,
-          marketHashName: item.marketHashName,
-          iconUrl: item.iconUrl,
-          inspectUrl: item.inspectUrl,
-          condition: item.condition,
-          rarity: item.rarity,
-          isStatTrak: item.isStatTrak,
-          isSouvenir: item.isSouvenir,
-          status: "available",
-        });
+        const inserted = await tx
+          .insert(itemsTable)
+          .values({
+            ownerId: userId,
+            assetId: item.assetId,
+            steamItemId: item.steamItemId,
+            marketHashName: item.marketHashName,
+            iconUrl: item.iconUrl,
+            inspectUrl: item.inspectUrl,
+            condition: item.condition,
+            rarity: item.rarity,
+            isStatTrak: item.isStatTrak,
+            isSouvenir: item.isSouvenir,
+            status: "available",
+          })
+          .returning({ id: itemsTable.id });
+        item.itemId = inserted[0]?.id ?? 0;
         summary.inserted += 1;
       }
 

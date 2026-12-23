@@ -66,7 +66,7 @@ export default function ItemDetail() {
           <p className="text-muted-foreground font-mono">{t("Предмет не найден.")}</p>
           <Link href="/">
             <Button variant="link" className="mt-4 font-mono text-primary">
-              На маркетплейс
+              {t("На маркетплейс")}
             </Button>
           </Link>
         </div>

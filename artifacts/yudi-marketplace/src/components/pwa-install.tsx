@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
+import { useI18n } from "@/lib/i18n";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -60,6 +61,7 @@ function writeStorageNumber(key: string, value: number): void {
  * - after a dismissal the banner waits REASK_AFTER_MS before showing again.
  */
 export function PwaInstallPrompts() {
+  const { t } = useI18n();
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [showBanner, setShowBanner] = useState(false);
@@ -75,8 +77,8 @@ export function PwaInstallPrompts() {
     (deferred: BeforeInstallPromptEvent | null) => {
       if (isStandaloneDisplay()) {
         toast({
-          title: "YUDI ARENA уже установлен",
-          description: "Вы работаете в режиме приложения.",
+          title: t("YUDI ARENA уже установлен"),
+          description: t("Вы работаете в режиме приложения."),
         });
         return;
       }
@@ -112,8 +114,8 @@ export function PwaInstallPrompts() {
       setDeferredPrompt(null);
       deferredRef.current = null;
       toast({
-        title: "YUDI ARENA установлен",
-        description: "Иконка появится на рабочем столе через несколько секунд.",
+        title: t("YUDI ARENA установлен"),
+        description: t("Иконка появится на рабочем столе через несколько секунд."),
       });
     };
 
@@ -171,8 +173,8 @@ export function PwaInstallPrompts() {
       if (choice.outcome === "accepted") {
         setShowBanner(false);
         toast({
-          title: "Устанавливаем YUDI ARENA…",
-          description: "Подтвердите установку в диалоге браузера.",
+          title: t("Устанавливаем YUDI ARENA…"),
+          description: t("Подтвердите установку в диалоге браузера."),
         });
       } else {
         writeStorageNumber(DISMISS_KEY, Date.now());
@@ -202,7 +204,7 @@ export function PwaInstallPrompts() {
             transition={{ type: "spring", stiffness: 320, damping: 28 }}
             className="fixed bottom-4 left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-md z-[70]"
             role="dialog"
-            aria-label="Установка приложения YUDI ARENA"
+            aria-label={t("Установка приложения YUDI ARENA")}
           >
             <div className="hud-panel cta-glow relative flex items-start gap-3 bg-card/95 backdrop-blur px-4 py-3.5 rounded-xl border border-primary/30">
               <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary">
@@ -210,11 +212,10 @@ export function PwaInstallPrompts() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="font-mono text-sm font-semibold text-foreground">
-                  Установить YUDI ARENA
+                  {t("Установить YUDI ARENA")}
                 </p>
                 <p className="mt-0.5 text-xs font-mono text-muted-foreground leading-relaxed">
-                  Как настоящее приложение: с рабочего стола, в полный экран
-                  и без адресной строки.
+                  {t("Как настоящее приложение: с рабочего стола, в полный экран и без адресной строки.")}
                 </p>
                 <div className="mt-2.5 flex items-center gap-2">
                   <Button
@@ -224,7 +225,7 @@ export function PwaInstallPrompts() {
                     className="cta-glow font-mono text-xs"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    {installing ? "Ожидание…" : "Установить"}
+                    {installing ? t("Ожидание…") : t("Установить")}
                   </Button>
                   <Button
                     size="sm"
@@ -232,14 +233,14 @@ export function PwaInstallPrompts() {
                     onClick={dismissBanner}
                     className="font-mono text-xs text-muted-foreground"
                   >
-                    Не сейчас
+                    {t("Не сейчас")}
                   </Button>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={dismissBanner}
-                aria-label="Закрыть"
+                aria-label={t("Закрыть")}
                 className="shrink-0 rounded-md p-1 text-muted-foreground/70 transition-colors hover:text-foreground"
               >
                 <X className="h-4 w-4" />
@@ -255,12 +256,14 @@ export function PwaInstallPrompts() {
           <DialogHeader>
             <DialogTitle className="font-mono flex items-center gap-2">
               <Smartphone className="h-5 w-5 text-primary" />
-              Установка на {iosDevice ? "iPhone / iPad" : "устройство"}
+              {iosDevice
+                ? t("Установка на iPhone / iPad")
+                : t("Установка на устройство")}
             </DialogTitle>
             <DialogDescription className="text-xs font-mono text-muted-foreground">
               {iosDevice
-                ? "Safari не поддерживает автоматическую установку — добавьте вручную:"
-                : "Ваш браузер не предложил установку автоматически — добавьте вручную:"}
+                ? t("Safari не поддерживает автоматическую установку — добавьте вручную:")
+                : t("Ваш браузер не предложил установку автоматически — добавьте вручную:")}
             </DialogDescription>
           </DialogHeader>
 
@@ -269,15 +272,15 @@ export function PwaInstallPrompts() {
               {[
                 {
                   icon: <Share className="h-4 w-4 text-primary" />,
-                  text: 'Нажмите кнопку «Поделиться» в панели Safari (квадрат со стрелкой вверх).',
+                  text: t('Нажмите кнопку «Поделиться» в панели Safari (квадрат со стрелкой вверх).'),
                 },
                 {
                   icon: <span className="text-primary font-bold">＋</span>,
-                  text: 'Прокрутите список и выберите «На экран “Домой”».',
+                  text: t('Прокрутите список и выберите «На экран “Домой”».'),
                 },
                 {
                   icon: <Download className="h-4 w-4 text-primary" />,
-                  text: 'Подтвердите — иконка YUDI ARENA появится на рабочем столе.',
+                  text: t('Подтвердите — иконка YUDI ARENA появится на рабочем столе.'),
                 },
               ].map((step, index) => (
                 <li key={index} className="flex items-start gap-3">
@@ -293,15 +296,15 @@ export function PwaInstallPrompts() {
               {[
                 {
                   tag: "⋮",
-                  text: "Chrome / Brave: меню «⋮» → «Установить приложение…» (Install app).",
+                  text: t("Chrome / Brave: меню «⋮» → «Установить приложение…» (Install app)."),
                 },
                 {
                   tag: "…",
-                  text: "Edge: меню «…» → «Приложения» → «Установить сайт как приложение».",
+                  text: t("Edge: меню «…» → «Приложения» → «Установить сайт как приложение»."),
                 },
                 {
                   tag: "☰",
-                  text: "Firefox / Safari на macOS: используйте функцию «Ярлык на рабочем столе» или drag-and-drop адреса.",
+                  text: t("Firefox / Safari на macOS: используйте функцию «Ярлык на рабочем столе» или drag-and-drop адреса."),
                 },
               ].map((step, index) => (
                 <li key={index} className="flex items-start gap-3">
@@ -315,8 +318,7 @@ export function PwaInstallPrompts() {
           )}
 
           <p className="text-[11px] font-mono text-muted-foreground/70 leading-relaxed">
-            После установки приложение открывается в полный экран, обновляется
-            в фоне и работает быстрее — как нативное.
+            {t("После установки приложение открывается в полный экран, обновляется в фоне и работает быстрее — как нативное.")}
           </p>
         </DialogContent>
       </Dialog>

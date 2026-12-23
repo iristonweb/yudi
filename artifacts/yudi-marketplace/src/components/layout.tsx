@@ -280,23 +280,9 @@ export default function Layout({ children }: LayoutProps) {
                 </SidebarGroupContent>
               </SidebarGroup>
             )}
-
-            {/* HUD status block, pinned to the bottom of the nav flow */}
-            <div className="mt-auto mx-2 mb-2 flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-card/40 px-3 py-2 group-data-[collapsible=icon]:hidden">
-              <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded border border-primary/30 text-primary bg-primary/10">
-                Live
-              </span>
-              <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded border border-border bg-card/50 text-muted-foreground">
-                CS2
-              </span>
-              <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded border border-border bg-card/50 text-muted-foreground">
-                P2P
-              </span>
-            </div>
           </SidebarContent>
 
           <SidebarFooter className="px-1 pb-3">
-            <LanguageSwitcher />
             {user && (
               <>
                 <Link
@@ -423,7 +409,7 @@ export default function Layout({ children }: LayoutProps) {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <LanguageSwitcher compact />
+                <LanguageSwitcher />
                 <span className="hidden sm:inline-flex text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded border border-primary/30 text-primary bg-primary/10">
                   {t("Live")}
                 </span>

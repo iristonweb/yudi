@@ -4,6 +4,8 @@ import Layout from "@/components/layout";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { QueryErrorState } from "@/components/query-state";
+import { useI18n } from "@/lib/i18n";
+import { formatRelativeTime } from "@/hooks/use-market-data";
 
 const HAPPY_PATH = [
   "pending",
@@ -23,8 +25,21 @@ function isNegativeStatus(status: string): boolean {
   return (NEGATIVE_STATUSES as readonly string[]).includes(status);
 }
 
+/** RU source labels; EN forms come from the dict. */
+const STATUS_LABELS_RU: Record<string, string> = {
+  pending: "Ожидание",
+  offer_sent: "Оффер отправлен",
+  accepted: "Принята",
+  declined: "Отклонена",
+  cancelled: "Отменена",
+  completed: "Завершена",
+  failed: "Ошибка",
+  expired: "Истекла",
+};
+
 export default function TradeDetail() {
   const params = useParams<{ tradeId: string }>();
+  const { t } = useI18n();
   const tradeId = parseInt(params.tradeId ?? "0", 10);
   const { data: trade, isLoading, error } = useGetTradeById(tradeId);
 
@@ -50,7 +65,7 @@ export default function TradeDetail() {
                 type="button"
                 className="text-sm font-mono text-primary hover:underline"
               >
-                Back to trades
+                {t("К сделкам")}
               </button>
             </Link>
           </div>
@@ -63,13 +78,13 @@ export default function TradeDetail() {
     return (
       <Layout>
         <div className="max-w-2xl mx-auto text-center py-16">
-          <p className="text-muted-foreground font-mono">Trade not found.</p>
+          <p className="text-muted-foreground font-mono">{t("Сделка не найдена.")}</p>
           <Link href="/trades">
             <button
               type="button"
               className="mt-4 text-sm font-mono text-primary hover:underline"
             >
-              Back to trades
+              {t("К сделкам")}
             </button>
           </Link>
         </div>
@@ -83,6 +98,8 @@ export default function TradeDetail() {
   );
   const currentStep =
     negative ? -1 : stepIdx >= 0 ? stepIdx : 0;
+  const statusLabel = (status: string) =>
+    t(STATUS_LABELS_RU[status] ?? status.replace(/_/g, " "));
 
   return (
     <Layout>
@@ -93,7 +110,7 @@ export default function TradeDetail() {
               type="button"
               className="text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
             >
-              Trades
+              {t("Сделки")}
             </button>
           </Link>
           <span className="text-muted-foreground">/</span>
@@ -107,9 +124,9 @@ export default function TradeDetail() {
         >
           <div className="flex items-start justify-between">
             <div>
-              <h1 className="text-xl font-bold">Trade #{trade.id}</h1>
+              <h1 className="text-xl font-bold">{t("Сделка")} #{trade.id}</h1>
               <p className="text-sm text-muted-foreground font-mono mt-1">
-                Item #{trade.itemId}
+                {t("Предмет")} #{trade.itemId}
               </p>
             </div>
             <span
@@ -125,12 +142,12 @@ export default function TradeDetail() {
 
           <div className="space-y-2">
             <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
-              Status
+              {t("Статус")}
             </h2>
             {negative ? (
               <div className="rounded border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-mono text-destructive">
-                Сделка не завершена успешно:{" "}
-                <span className="font-bold">{trade.status.replace("_", " ")}</span>
+                {t("Сделка не завершена успешно:")}{" "}
+                <span className="font-bold">{statusLabel(trade.status)}</span>
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-y-2 gap-x-1">
@@ -150,7 +167,7 @@ export default function TradeDetail() {
                             : "text-muted-foreground/50"
                       }`}
                     >
-                      {step.replace("_", " ")}
+                      {statusLabel(step)}
                     </span>
                     {i < HAPPY_PATH.length - 1 && (
                       <div
@@ -165,31 +182,31 @@ export default function TradeDetail() {
             )}
             {!negative && (
               <p className="text-xs font-mono text-muted-foreground">
-                Текущий статус:{" "}
-                <span className="text-foreground">{trade.status.replace("_", " ")}</span>
+                {t("Текущий статус:")}{" "}
+                <span className="text-foreground">{statusLabel(trade.status)}</span>
               </p>
             )}
           </div>
 
           <div className="space-y-2">
             <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
-              Price Breakdown
+              {t("Разбор цены")}
             </h2>
             <div className="bg-background/50 rounded border border-border p-4 space-y-2 font-mono text-sm">
               <div className="flex justify-between text-muted-foreground">
-                <span>Base price</span>
+                <span>{t("Базовая цена")}</span>
                 <span>${trade.basePrice.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>Liquidity fee</span>
+                <span>{t("Комиссия ликвидности")}</span>
                 <span>+${trade.liquidityFee.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>Spread</span>
+                <span>{t("Спред")}</span>
                 <span>+${trade.spread.toFixed(2)}</span>
               </div>
               <div className="border-t border-border pt-2 flex justify-between font-bold text-foreground">
-                <span>Total</span>
+                <span>{t("Итого")}</span>
                 <span className="text-primary gradient-text">${trade.totalPrice.toFixed(2)}</span>
               </div>
             </div>
@@ -198,36 +215,36 @@ export default function TradeDetail() {
           <div className="grid grid-cols-2 gap-4 text-sm font-mono">
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
-                Buyer ID
+                {t("Покупатель")}
               </p>
               <p>#{trade.buyerId}</p>
             </div>
             {trade.sellerId != null && (
               <div>
                 <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
-                  Seller ID
+                  {t("Продавец")}
                 </p>
                 <p>#{trade.sellerId}</p>
               </div>
             )}
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
-                Created
+                {t("Создана")}
               </p>
-              <p>{new Date(trade.createdAt).toLocaleString()}</p>
+              <p>{formatRelativeTime(trade.createdAt, t)}</p>
             </div>
             {trade.expiresAt && (
               <div>
                 <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
-                  Expires
+                  {t("Истекает")}
                 </p>
-                <p>{new Date(trade.expiresAt).toLocaleString()}</p>
+                <p>{formatRelativeTime(trade.expiresAt, t)}</p>
               </div>
             )}
             {trade.steamTradeOfferId && (
               <div className="col-span-2">
                 <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
-                  Steam Trade Offer
+                  {t("Стим-оффер")}
                 </p>
                 <p className="break-all text-xs">{trade.steamTradeOfferId}</p>
               </div>

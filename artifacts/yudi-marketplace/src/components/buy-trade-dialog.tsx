@@ -8,6 +8,7 @@ import {
   type MarketplaceItem,
 } from "@workspace/api-client-react";
 import { hasStoredAuthToken } from "@/lib/auth";
+import { useI18n } from "@/lib/i18n";
 import {
   Dialog,
   DialogContent,
@@ -39,6 +40,7 @@ export default function BuyTradeDialog({
   onOpenChange,
 }: BuyTradeDialogProps) {
   const [, setLocation] = useLocation();
+  const { t } = useI18n();
   const { data: user } = useGetMe({
     query: {
       queryKey: getGetMeQueryKey(),
@@ -76,10 +78,10 @@ export default function BuyTradeDialog({
           if (err instanceof ApiError) {
             const data = err.data as { error?: string; code?: string } | null;
             setError(
-              data?.error ?? err.message ?? "Не удалось создать сделку.",
+              data?.error ?? err.message ?? t("Не удалось создать сделку."),
             );
           } else {
-            setError("Не удалось создать сделку.");
+            setError(t("Не удалось создать сделку."));
           }
         },
       },
@@ -90,7 +92,7 @@ export default function BuyTradeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="font-mono sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="font-sans">Подтвердить покупку</DialogTitle>
+          <DialogTitle className="font-sans">{t("Подтвердить покупку")}</DialogTitle>
           <DialogDescription className="text-left text-xs">
             {item.marketHashName}
           </DialogDescription>
@@ -99,11 +101,11 @@ export default function BuyTradeDialog({
         {!user ? (
           <div className="space-y-2 text-sm">
             <p className="text-muted-foreground">
-              Войдите через Steam, чтобы продолжить.
+              {t("Войдите через Steam, чтобы продолжить.")}
             </p>
             <Link href="/auth">
               <Button className="w-full" onClick={() => onOpenChange(false)}>
-                Connect Steam
+                {t("Connect Steam")}
               </Button>
             </Link>
           </div>
@@ -121,23 +123,27 @@ export default function BuyTradeDialog({
               </span>
               <span className="text-muted-foreground">
                 {tradeType === "bot"
-                  ? "Мгновенная доставка из пула платформы"
-                  : "Доставка от продавца (P2P)"}
+                  ? t("Мгновенная доставка из пула платформы")
+                  : t("Доставка от продавца (P2P)")}
               </span>
             </div>
             <div className="rounded border border-border bg-background/50 p-3 space-y-1 text-sm">
               <div className="flex justify-between text-muted-foreground">
-                <span>Тип</span>
-                <span>{tradeType === "bot" ? "Bot (быстрее)" : "P2P (дешевле)"}</span>
+                <span>{t("Тип")}</span>
+                <span>
+                  {tradeType === "bot"
+                    ? `${t("Bot")} (${t("быстрее")})`
+                    : `${t("P2P")} (${t("дешевле")})`}
+                </span>
               </div>
               <div className="flex justify-between font-bold text-primary text-lg">
-                <span>Итого</span>
+                <span>{t("Итого")}</span>
                 <span>
                   ${total.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground pt-1">
-                Комиссии и spread уже включены (как в калькуляторе на /pricing).
+                {t("Комиссии и spread уже включены (как в калькуляторе на /pricing).")}
               </p>
             </div>
             {error && (
@@ -151,13 +157,13 @@ export default function BuyTradeDialog({
                 onClick={() => onOpenChange(false)}
                 disabled={createTrade.isPending}
               >
-                Отмена
+                {t("Отмена")}
               </Button>
               <Button
                 onClick={handleConfirm}
                 disabled={createTrade.isPending}
               >
-                {createTrade.isPending ? "Создание…" : "Создать сделку"}
+                {createTrade.isPending ? t("Создание…") : t("Создать сделку")}
               </Button>
             </DialogFooter>
           </>

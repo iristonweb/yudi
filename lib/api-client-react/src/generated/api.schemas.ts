@@ -64,6 +64,8 @@ export interface UpdateUserRequest {
 }
 
 export interface InventoryItem {
+  /** Internal items.id — required to create a seller listing. */
+  itemId: number;
   assetId: string;
   steamItemId: string;
   marketHashName: string;

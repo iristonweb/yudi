@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
-import { PackageOpen, RefreshCw, Search } from "lucide-react";
+import { PackageOpen, RefreshCw, Search, Tags } from "lucide-react";
 import Layout from "@/components/layout";
 import {
   getGetMeQueryKey,
   getSteamInventory,
   getGetSteamInventoryQueryKey,
   getListMarketplaceItemsQueryKey,
+  useCreateSellerListing,
   useGetMe,
   useGetSteamInventory,
 } from "@workspace/api-client-react";
@@ -56,6 +57,14 @@ export default function InventoryPage() {
   const [search, setSearch] = useState("");
   const [wearFilter, setWearFilter] = useState("");
   const [syncInProgress, setSyncInProgress] = useState(false);
+  /** Item pending the "list for sale" dialog: {item, suggested price}. */
+  const [listingDraft, setListingDraft] = useState<{
+    itemId: number;
+    marketHashName: string;
+    price: string;
+  } | null>(null);
+
+  const createListing = useCreateSellerListing();
 
   const {
     data: myInventory,
@@ -103,6 +112,42 @@ export default function InventoryPage() {
     } finally {
       setSyncInProgress(false);
     }
+  };
+
+  const confirmListing = () => {
+    if (!listingDraft) return;
+    const price = Number(listingDraft.price);
+    if (!Number.isFinite(price) || price <= 0) {
+      toast({
+        title: t("Введите корректную цену (положительное число)"),
+        variant: "destructive",
+      });
+      return;
+    }
+    createListing.mutate(
+      {
+        data: { itemId: listingDraft.itemId, listedPrice: price },
+      },
+      {
+        onSuccess: (item) => {
+          setListingDraft(null);
+          void queryClient.invalidateQueries({
+            queryKey: getListMarketplaceItemsQueryKey(),
+          });
+          toast({
+            title: t("Предмет выставлен на продажу"),
+            description: `${item.marketHashName} — ${formatPriceUsd(price)}`,
+          });
+        },
+        onError: (err) => {
+          toast({
+            title: t("Не удалось выставить на продажу"),
+            description: err instanceof Error ? err.message : "",
+            variant: "destructive",
+          });
+        },
+      },
+    );
   };
 
   const allItems = useMemo(() => myInventory?.items ?? [], [myInventory]);
@@ -394,10 +439,82 @@ export default function InventoryPage() {
                         </span>
                       )}
                     </div>
+                    {invItem.itemId > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setListingDraft({
+                            itemId: invItem.itemId,
+                            marketHashName: invItem.marketHashName,
+                            price:
+                              invItem.estimatedPrice != null
+                                ? String(Number(invItem.estimatedPrice).toFixed(2))
+                                : "",
+                          })
+                        }
+                        className="mt-auto w-full flex items-center justify-center gap-1.5 text-[11px] font-mono border border-primary/40 text-primary px-2 py-1.5 rounded hover:bg-primary/15 transition-colors"
+                      >
+                        <Tags className="h-3.5 w-3.5" />
+                        {t("Выставить на продажу")}
+                      </button>
+                    )}
                   </motion.div>
                 );
               })}
             </div>
+
+            {/* ===== List-for-sale dialog ===== */}
+            {listingDraft && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+                <div className="hud-panel bg-card border border-primary/30 rounded-xl max-w-md w-full p-5 space-y-4 font-mono">
+                  <h3 className="text-sm font-bold text-foreground">
+                    {t("Выставить на продажу")}
+                  </h3>
+                  <p className="text-xs text-muted-foreground truncate">
+                    {listingDraft.marketHashName}
+                  </p>
+                  <label className="block text-xs text-muted-foreground space-y-1.5">
+                    {t("Цена, $")}
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={listingDraft.price}
+                      onChange={(e) =>
+                        setListingDraft({ ...listingDraft, price: e.target.value })
+                      }
+                      placeholder="0.00"
+                      className="w-full bg-background border border-border rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+                      autoFocus
+                    />
+                  </label>
+                  <p className="text-[10px] text-muted-foreground/70 leading-relaxed">
+                    {t(
+                      "Покупатель увидит цену со всеми наценками (комиссия ликвидности и spread) — как в калькуляторе на /pricing.",
+                    )}
+                  </p>
+                  <div className="flex justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setListingDraft(null)}
+                      className="text-xs px-3 py-1.5 rounded border border-border text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      {t("Отмена")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={confirmListing}
+                      disabled={createListing.isPending}
+                      className="text-xs px-3 py-1.5 rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+                    >
+                      {createListing.isPending
+                        ? t("Публикация…")
+                        : t("Выставить на продажу")}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {filteredItems.length === 0 && (
               <div className="bg-card border border-border rounded-lg p-10 text-center">

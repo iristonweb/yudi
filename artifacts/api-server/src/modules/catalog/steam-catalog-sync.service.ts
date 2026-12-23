@@ -216,7 +216,7 @@ class SteamCatalogSyncService {
 
     const clauses = [];
     if (search) {
-      const pattern = `%${search.replace(/[%_]/g, "\\$&")}%`;
+      const pattern = `%${search.replace(/[%%]/g, "\\$&")}%`;
       clauses.push(
         sql`${skinCatalogTable.marketHashName} ILIKE ${pattern} ESCAPE '\\'`,
       );
@@ -276,7 +276,13 @@ class SteamCatalogSyncService {
     count: number;
     start: number;
   }): Promise<SteamMarketSearchResponse> {
-    const url = new URL("https://steamcommunity.com/market/search/render/");
+    // Steam blocks datacenter IPs (404/403 on market endpoints from
+    // Vercel etc.). STEAM_MARKET_BASE_URL points at a residential-IP
+    // relay, mirroring STEAM_INVENTORY_BASE_URL for inventory sync.
+    const marketBase =
+      process.env.STEAM_MARKET_BASE_URL?.trim() ||
+      "https://steamcommunity.com";
+    const url = new URL("/market/search/render/", marketBase);
     url.searchParams.set("appid", "730");
     url.searchParams.set("norender", "1");
     url.searchParams.set("count", String(input.count));
